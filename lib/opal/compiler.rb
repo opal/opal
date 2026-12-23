@@ -295,6 +295,7 @@ module Opal
     def initialize(source, options = {})
       @source = source
       @indent = ''
+      @space = "\n"
       @unique = 0
       @options = options
       @comments = Hash.new([])
@@ -510,17 +511,21 @@ module Opal
       helpers << name
     end
 
+    # Newline and indentation shared by fragments at this depth.
+    attr_reader :space
+
     # To keep code blocks nicely indented, this will yield a block after
     # adding an extra layer of indent, and then returning the resulting
     # code after reverting the indent.
     def indent
       indent = @indent
+      space = @space
       @indent += INDENT
-      @space = "\n#{@indent}"
-      res = yield
+      @space = "\n#{@indent}".freeze
+      yield
+    ensure
       @indent = indent
-      @space = "\n#{@indent}"
-      res
+      @space = space
     end
 
     # Temporary varibales will be needed from time to time in the

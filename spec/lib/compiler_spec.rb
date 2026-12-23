@@ -2,6 +2,17 @@ require 'lib/spec_helper'
 require 'support/match_helpers'
 
 RSpec.describe Opal::Compiler do
+  it 'restores indentation after a nested compilation error' do
+    compiler = described_class.new('')
+    compiler.indent do
+      outer = compiler.space
+      expect { compiler.indent { raise 'failure' } }.to raise_error('failure')
+      expect(compiler.space).to equal(outer)
+      expect(compiler.space).to eq("\n#{compiler.parser_indent}")
+    end
+    expect(compiler.space).to eq("\n")
+  end
+
   describe 'selective rewrite passes' do
     it 'recognizes an engine comparison inside a method' do
       expect_compiled('def f; RUBY_PLATFORM == "opal" ? yes : no; end').to include('$yes()')

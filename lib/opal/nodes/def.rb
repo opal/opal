@@ -66,7 +66,7 @@ module Opal
 
             compile_arity_check
 
-            unshift "\n#{current_indent}", scope.to_vars
+            unshift compiler.space, scope.to_vars
 
             line stmt_code
           end
@@ -85,7 +85,7 @@ module Opal
         helper :def
         wrap "$def(#{scope.self}, '$#{mid}', ", ')'
 
-        unshift "\n#{current_indent}" unless expr?
+        unshift compiler.space unless expr?
       end
 
       def wrap_with_postprocessor_directives

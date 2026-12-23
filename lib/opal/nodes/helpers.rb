@@ -35,7 +35,7 @@ module Opal
       end
 
       def line(*strs)
-        push fragment("\n#{current_indent}", loc: false)
+        @fragments << fragment(compiler.space, loc: false)
         push(*strs)
       end
 
