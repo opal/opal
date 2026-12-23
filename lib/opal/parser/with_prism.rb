@@ -53,6 +53,21 @@ module Opal
       # other versions on their own translator until verified.
       if ::Prism::VERSION.start_with?('1.9.')
         class Translator < Compiler
+          # Bare calls and explicit member reads need no argument list or
+          # punctuation tokens. Leave unary operators, indexing, blocks,
+          # assignments and implicit .() calls to Prism's full visitor.
+          def visit_call_node(node)
+            return super if node.arguments || node.block || node.opening_loc || node.attribute_write?
+            return super if node.receiver && !node.call_operator_loc
+            return super unless node.message_loc
+
+            receiver = visit(node.receiver) if node.receiver
+            selector = srange(node.message_loc)
+            expression = receiver ? receiver.loc.expression.join(selector) : selector
+            location = ::Parser::Source::Map::Send.new(srange(node.call_operator_loc), selector, nil, nil, expression)
+            builder.n(node.safe_navigation? ? :csend : :send, [receiver, node.name], location)
+          end
+
           # A constant path already supplies its interned name and both
           # ranges. Avoid slicing the delimiter and building token pairs.
           def visit_constant_path_node(node)

@@ -3,6 +3,19 @@
 require 'lib/spec_helper'
 
 RSpec.describe Opal::Parser do
+  it 'maps bare calls, member reads and safe navigation to their selectors' do
+    buffer = described_class::SourceBuffer.new('test.rb')
+    buffer.source = 'fetch.item&.size'
+    call = described_class.default_parser.parse(buffer).children.first
+    member = call.children.first
+    bare = member.children.first
+    expect([bare.type, member.type, call.type]).to eq(%i[send send csend])
+    expect([bare, member, call].map { |node| node.loc.selector.source }).to eq(%w[fetch item size])
+    expect(member.loc.dot.source).to eq('.')
+    expect(call.loc.dot.source).to eq('&.')
+    expect(call.loc.expression.source).to eq(buffer.source)
+  end
+
   it 'preserves root and nested constant ranges in reads and assignments' do
     buffer = described_class::SourceBuffer.new('test.rb')
     buffer.source = '"λ"; ::A::B = ::C::D'
