@@ -2,6 +2,12 @@ require 'lib/spec_helper'
 require 'support/match_helpers'
 
 RSpec.describe Opal::Compiler do
+  it 'declares locals before the prototype and initializes globals in the method' do
+    js = described_class.new('class A; x = 1; def f; @foo || $bar; end; end').compile
+    expect(js).to include('var x = nil, $proto = self.$$prototype;', '$proto.foo = nil;')
+    expect(js).to include('if ($gvars.bar == null) $gvars.bar = nil;')
+  end
+
   it 'counts required keywords once and preserves optional arity with checks enabled or disabled' do
     source = 'def f(x, y=1, z:, w:, **kw); x; end; ->(x, y: 1) { x }'
     unchecked = described_class.new(source, arity_check: false).compile

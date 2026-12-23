@@ -124,56 +124,47 @@ module Opal
         !@defs && @type == :def && @parent && @parent.class?
       end
 
-      # rubocop:disable Style/LambdaCall
-
       ##
       # Vars to use inside each scope
       def to_vars
-        f = ->(x) { fragment(x) }
-
-        vars = @temps.map do |t|
+        fragments = []
+        proto = class? && !@proto_ivars.empty?
+        if proto || !@temps.empty? || !@locals.empty?
+          fragments << fragment('var ')
+        end
+        @temps.each do |t|
           if t =~ /\A\$([a-z][a-zA-Z0-9_]*) = Opal.\1\z/
             helper = ::Regexp.last_match(1).to_sym
           end
-          a = []
-          a << dce_def_begin(helper, placeholder: '') if helper
-          a << f.(t)
-          a << f.(', ')
-          a << dce_def_end(helper) if helper
-          a
+          fragments << dce_def_begin(helper, placeholder: '') if helper
+          fragments << fragment(t) << fragment(', ')
+          fragments << dce_def_end(helper) if helper
         end
-
-        vars.push(*@locals.map { |l| [f.("#{l} = nil"), f.(', ')] })
-
-        iv = ivars.map do |ivar|
-          "if (self#{ivar} == null) self#{ivar} = nil;\n"
+        @locals.each do |local|
+          fragments << fragment("#{local} = nil") << fragment(', ')
         end
-
-        gv = gvars.map do |gvar|
-          "if ($gvars#{gvar} == null) $gvars#{gvar} = nil;\n"
+        fragments << fragment('$proto = self.$$prototype') if proto
+        unless fragments.empty?
+          fragments.pop if fragments.last.code == ', '
+          fragments << fragment(";\n")
         end
-
-        if class? && !@proto_ivars.empty?
-          vars << f.('$proto = self.$$prototype') << f.(', ')
-        end
-
-        vars = vars.flatten
-        vars.pop if vars.last && vars.last.code == ', '
 
         indent = @compiler.parser_indent
-        fragments  = vars.empty? ? [] : [f.("var ")] + vars + [f.(";\n")]
-        fragments << f.("#{indent}#{iv.join indent}") unless ivars.empty?
-        fragments << f.("#{indent}#{gv.join indent}") unless gvars.empty?
-
-        if class? && !@proto_ivars.empty?
+        unless ivars.empty?
+          iv = ivars.map { |ivar| "if (self#{ivar} == null) self#{ivar} = nil;\n" }
+          fragments << fragment("#{indent}#{iv.join indent}")
+        end
+        unless gvars.empty?
+          gv = gvars.map { |gvar| "if ($gvars#{gvar} == null) $gvars#{gvar} = nil;\n" }
+          fragments << fragment("#{indent}#{gv.join indent}")
+        end
+        if proto
           pvars = @proto_ivars.map { |i| "$proto#{i}" }.join(' = ')
-          fragments << f.("\n#{indent}#{pvars} = nil;")
+          fragments << fragment("\n#{indent}#{pvars} = nil;")
         end
 
         fragments
       end
-
-      # rubocop:enable Style/LambdaCall
 
       def add_scope_ivar(ivar)
         if def_in_class?
