@@ -70,8 +70,7 @@ module Opal
     use_for Rewriters::ForwardArgs, :forward_args, :forward_arg, :forwarded_args,
             :forwarded_restarg, :forwarded_kwrestarg, :restarg, :kwrestarg, :blockarg, :block_pass
     use_for Rewriters::BlockToIter, :block
-    # A reducible method must contain the assignment it returns.
-    use_for Rewriters::TargetedPatches, :lvasgn, :large_array
+    use_for Rewriters::TargetedPatches, :assignment_return, :large_array
     use_for Rewriters::DotJsSyntax, :js_receiver
     use_for Rewriters::PatternMatching, :match_pattern, :match_pattern_p, :case_match
     use_for Rewriters::JsReservedWords, :lvar, :lvasgn, :ivar, :ivasgn,

@@ -30,6 +30,12 @@ RSpec.describe Opal::Compiler do
   end
 
   describe 'selective rewrite passes' do
+    it 'folds only assignments whose value is returned by the method' do
+      expect_compiled('class A; def f; log; result = value; result; end; end').not_to include('result =')
+      expect_compiled('def f(other); result = value; other; end').to include('result =')
+      expect_compiled('def f; result = value; result; log; end').to include('result =')
+    end
+
     it 'recognizes an engine comparison inside a method' do
       expect_compiled('def f; RUBY_PLATFORM == "opal" ? yes : no; end').to include('$yes()')
       expect_compiled('def f; RUBY_PLATFORM == "opal" ? yes : no; end').not_to include('$no()')

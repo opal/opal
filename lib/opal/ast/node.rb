@@ -68,6 +68,14 @@ module Opal
                    @type
                  end
         mask = REWRITE_MASKS.frozen? ? REWRITE_MASKS[target] : -1
+        # TargetedPatches only folds an assignment followed by a local
+        # read at the end of a method. Preserve the other :def passes.
+        if @type == :def && (body = @children[2]) && body.type == :begin
+          statements = body.children
+          if statements.size >= 2 && statements.last&.type == :lvar && statements[-2]&.type == :lvasgn
+            mask |= REWRITE_MASKS[:assignment_return]
+          end
+        end
         @children.each do |child|
           if child.is_a?(Node)
             mask |= child.rewrite_mask
