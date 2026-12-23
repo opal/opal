@@ -3,6 +3,18 @@
 require 'lib/spec_helper'
 
 RSpec.describe Opal::Parser do
+  it 'preserves character positions through EOF with multibyte lines' do
+    ["λ\n\n🍎x", "λ\n\n🍎x\n"].each do |source|
+      buffer = described_class::SourceBuffer.new('test.rb', 7)
+      buffer.source = source
+      reference = ::Parser::Source::Buffer.new('test.rb', 7)
+      reference.source = source
+      (0..source.length).each do |position|
+        expect(buffer.decompose_position(position)).to eq(reference.decompose_position(position))
+      end
+    end
+  end
+
   it 'rewrites the same tree with and without tokens and keeps comment positions' do
     buffer = described_class::SourceBuffer.new('test.rb')
     buffer.source = "items.map { _1 } # comment\n"
