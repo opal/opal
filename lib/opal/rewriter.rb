@@ -71,9 +71,11 @@ module Opal
             :forwarded_restarg, :forwarded_kwrestarg, :restarg, :kwrestarg, :blockarg, :block_pass
     use_for Rewriters::BlockToIter, :block
     use_for Rewriters::TargetedPatches, :def, :array
-    use_for Rewriters::DotJsSyntax, :send
+    use_for Rewriters::DotJsSyntax, :js_receiver
     use_for Rewriters::PatternMatching, :match_pattern, :match_pattern_p, :case_match
-    use Rewriters::JsReservedWords
+    use_for Rewriters::JsReservedWords, :lvar, :lvasgn, :ivar, :ivasgn,
+            :arg, :optarg, :restarg, :blockarg, :shadowarg, :kwarg, :kwoptarg,
+            :kwrestarg, :forward_arg, :procarg0
     use_for Rewriters::LogicalOperatorAssignment, :or_asgn, :and_asgn
     use_for Rewriters::BinaryOperatorAssignment, :op_asgn
     use_for Rewriters::Hashes::KeyDuplicatesRewriter, :pair, :kwsplat

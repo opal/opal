@@ -16,6 +16,13 @@ RSpec.describe Opal::Rewriters::Base do
   let(:node) { ast_of('INJECTED') } # s(:const, nil, :INJECTED)
   let(:rewriter) { described_class.new }
 
+  it 'rewrites native operations and reserved locals nested in ordinary calls' do
+    call = ast_of('def f(var); wrap(obj.JS.foo(var)); end').children.last
+    native = call.children.last
+    expect(native.type).to eq(:jscall)
+    expect(native.children.last).to eq(s(:lvar, :'var$'))
+  end
+
   it 'visits blocks introduced by an earlier numbered block rewrite' do
     call = ast_of('items.map { _1 }')
     expect(call.children.last.type).to eq(:iter)

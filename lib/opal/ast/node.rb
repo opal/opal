@@ -26,7 +26,10 @@ module Opal
       def assign_properties(properties)
         # Node#updated also calls this hook. Recompute from the new children:
         # an earlier pass can introduce syntax needed by a later pass.
-        mask = REWRITE_MASKS.frozen? ? REWRITE_MASKS[@type] : -1
+        # A .JS call marks every enclosing send, including the operation
+        # that consumes it. Ordinary method calls need no DotJsSyntax pass.
+        target = @type == :send && @children[1] == :JS ? :js_receiver : @type
+        mask = REWRITE_MASKS.frozen? ? REWRITE_MASKS[target] : -1
         @children.each do |child|
           if child.is_a?(Node)
             mask |= child.rewrite_mask
