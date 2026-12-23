@@ -34,6 +34,30 @@ module Opal
         tree, comments, tokens = super
         [rewrite_root(tree), comments, tokens]
       end
+
+      private
+
+      # Prism reports byte offsets; parser ranges count characters. Avoid
+      # allocating a String for every character of a multibyte source file.
+      def build_offset_cache(source)
+        return super unless source.encoding == Encoding::UTF_8 && !source.ascii_only? && source.valid_encoding?
+
+        # Copy consecutive character offsets in runs between continuation
+        # bytes. For dense multibyte text use Prism's regular linear scan.
+        length = source.length
+        return super if source.bytesize - length > length / 32
+
+        offsets = []
+        next_character = 0
+        source.b.scan(/[\x80-\xbf]/n) do
+          byte = Regexp.last_match.begin(0)
+          finish = next_character + byte - offsets.length
+          offsets.concat((next_character...finish).to_a)
+          offsets << finish - 1
+          next_character = finish
+        end
+        offsets.concat((next_character..length).to_a)
+      end
     end
   end
 end

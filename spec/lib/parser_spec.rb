@@ -3,6 +3,15 @@
 require 'lib/spec_helper'
 
 RSpec.describe Opal::Parser do
+  it 'maps byte offsets after two-, three- and four-byte characters to source columns' do
+    buffer = described_class::SourceBuffer.new('test.rb')
+    buffer.source = '"λ字🍎" # ' + ('x' * 256)
+    tree, comments = described_class.default_parser.parse_with_comments(buffer)
+    expect(tree.children.first.loc.expression.source).to eq('"λ字🍎"')
+    expect(comments.first.location.expression.column).to eq(6)
+    expect(comments.first.location.expression.end_pos).to eq(buffer.source.length)
+  end
+
   it 'preserves character positions through EOF with multibyte lines' do
     ["λ\n\n🍎x", "λ\n\n🍎x\n"].each do |source|
       buffer = described_class::SourceBuffer.new('test.rb', 7)
