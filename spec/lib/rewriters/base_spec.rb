@@ -20,9 +20,17 @@ RSpec.describe Opal::Rewriters::Base do
     tree = parse_without_rewriting('def f(a); def self.g(b = 1); b; end; end')
     outer = tree.children.first
     inner = outer.children.last
-    expect(Opal::Rewriters::DumpArgs.new.process(tree)).to equal(tree)
+    pass = Opal::Rewriters::DumpArgs.new
+    pass.rewrite_mask = Opal::Rewriters::DumpArgs.rewrite_mask
+    expect(pass.process(tree)).to equal(tree)
     expect(outer.meta[:original_args]).to equal(outer.children[1])
     expect(inner.meta[:original_args]).to equal(inner.children[2])
+  end
+
+  it 'retains original arguments of blocks inside optional argument values' do
+    method = ast_of('def f(a = items.map { |x| x }); a; end')
+    default = method.meta[:original_args].children.first.children.last
+    expect(default.children.last.meta[:original_args].children.first.children).to eq([:x])
   end
 
   it 'rewrites native operations and reserved locals nested in ordinary calls' do
