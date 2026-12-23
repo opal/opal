@@ -53,7 +53,7 @@ module Opal
       class Directive
         attr_accessor :name, :params
 
-        def initialize(name, **params)
+        def initialize(name, params = {})
           @name = name
           @params = params
         end
@@ -65,8 +65,8 @@ module Opal
       end
 
       module NodeSupport
-        def post_processor_directive(name, **kwargs)
-          Directive.new(name, **kwargs)
+        def post_processor_directive(name, params = {})
+          Directive.new(name, params)
         end
       end
     end

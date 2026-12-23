@@ -231,10 +231,9 @@ module Opal
 
         module NodeSupport
           def dce_def_begin(name, placeholder: nil, type: :method)
-            placeholder ||= 'nil'
-            placeholder += ' ' unless placeholder == ''
+            placeholder += ' ' if placeholder && !placeholder.empty?
             post_processor_directive(
-              :dce_def_begin, name: name, placeholder: placeholder, type: type
+              :dce_def_begin, name: name, placeholder: placeholder || 'nil ', type: type
             )
           end
 

@@ -34,6 +34,14 @@ RSpec.describe Opal::Builder::PostProcessor do
   end
 
   context "with a capturing postprocessor" do
+    it 'preserves directive parameters and keeps default parameters independent' do
+      node = Object.new.extend(described_class::NodeSupport)
+      directive = node.post_processor_directive(:use, name: :foo, force: false)
+      expect(directive.params).to eq(name: :foo, force: false)
+      node.post_processor_directive(:use).params[:name] = :changed
+      expect(node.post_processor_directive(:use).params).to be_empty
+    end
+
     scratchpad = nil
     let(:postprocessor_body) {-> {
       scratchpad << [processed, builder]
