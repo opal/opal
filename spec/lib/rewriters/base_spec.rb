@@ -16,6 +16,15 @@ RSpec.describe Opal::Rewriters::Base do
   let(:node) { ast_of('INJECTED') } # s(:const, nil, :INJECTED)
   let(:rewriter) { described_class.new }
 
+  it 'records original arguments on nested methods without rebuilding them' do
+    tree = parse_without_rewriting('def f(a); def self.g(b = 1); b; end; end')
+    outer = tree.children.first
+    inner = outer.children.last
+    expect(Opal::Rewriters::DumpArgs.new.process(tree)).to equal(tree)
+    expect(outer.meta[:original_args]).to equal(outer.children[1])
+    expect(inner.meta[:original_args]).to equal(inner.children[2])
+  end
+
   it 'rewrites native operations and reserved locals nested in ordinary calls' do
     call = ast_of('def f(var); wrap(obj.JS.foo(var)); end').children.last
     native = call.children.last

@@ -6,22 +6,24 @@ module Opal
   module Rewriters
     class DumpArgs < Base
       def on_def(node)
-        node = super(node)
-        _mid, args, _body = *node
-        node.updated(nil, nil, meta: { original_args: args })
+        record_args(super)
       end
 
       def on_defs(node)
-        node = super(node)
-        _recv, _mid, args, _body = *node
-
-        node.updated(nil, nil, meta: { original_args: args })
+        record_args(super)
       end
 
       def on_iter(node)
-        node = super(node)
-        args, _body = *node
-        node.updated(nil, nil, meta: { original_args: args })
+        record_args(super)
+      end
+
+      private
+
+      # Methods and blocks all end in [args, body]. Metadata is mutable
+      # and shared by updated nodes, so recording it needs no AST copies.
+      def record_args(node)
+        node.meta[:original_args] = node.children[-2]
+        node
       end
     end
   end
