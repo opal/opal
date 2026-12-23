@@ -93,7 +93,7 @@ module Opal
         end
 
         def cache_key
-          [self.class, @filename, @source, @options]
+          [self.class, Opal::Parser.default_parser_class, @filename, @source, @options]
         end
 
         def compiler_for(source, options = {})

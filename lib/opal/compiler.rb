@@ -350,7 +350,15 @@ module Opal
 
       @parser = Opal::Parser.default_parser
 
-      sexp, comments, tokens = re_raise_with_location { @parser.tokenize(@buffer) }
+      # Only DATA needs token positions. Avoid retaining the token stream
+      # (and translating it with Prism) for ordinary source files.
+      sexp, comments, tokens = re_raise_with_location do
+        if @source.include?('__END__')
+          @parser.tokenize(@buffer)
+        else
+          @parser.parse_with_comments(@buffer)
+        end
+      end
 
       kind = case
              when requirable?
@@ -367,7 +375,7 @@ module Opal
 
       @comments = ::Parser::Source::Comment.associate_locations(first_node, comments)
       @magic_comments = MagicComments.parse(first_node, comments)
-      @eof_content = EofContent.new(tokens, @source).eof
+      @eof_content = EofContent.new(tokens, @source).eof if tokens
     end
 
     # Returns a source map that can be used in the browser to map back to

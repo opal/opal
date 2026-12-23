@@ -705,8 +705,8 @@ RSpec.describe Opal::Compiler do
         expect(compiler_backtrace(error)[0]).to match(/:in [`']block in (?:Opal::Compiler#)?parse[`']$/)
         expect(error.backtrace.size).to be > 1
 
-        expect($diagnostic_messages.flatten).to eq([
-          "#{File.basename(__FILE__)}/foobar.js.rb:1:8: error: unexpected token $end",
+        expect($diagnostic_messages.flatten).to match([
+          %r{\A#{Regexp.escape(File.basename(__FILE__))}/foobar\.js\.rb:1:8: error: (?:unexpected token \$end|expected a delimiter to close the parameters)\z},
           "#{File.basename(__FILE__)}/foobar.js.rb:1: def foo",
           "#{File.basename(__FILE__)}/foobar.js.rb:1:        ",
         ])

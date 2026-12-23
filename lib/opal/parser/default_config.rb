@@ -24,15 +24,17 @@ module Opal
         end
       end
 
-      def initialize(*)
-        super(Opal::AST::Builder.new)
+      def initialize(builder = Opal::AST::Builder.new)
+        super(builder)
       end
 
       def parse(source_buffer)
-        parsed = super || ::Opal::AST::Node.new(:nil)
-        wrapped = ::Opal::AST::Node.new(:top, [parsed])
-        rewriten = rewrite(wrapped)
-        rewriten
+        rewrite_root(super)
+      end
+
+      def rewrite_root(parsed)
+        parsed ||= ::Opal::AST::Node.new(:nil)
+        rewrite(::Opal::AST::Node.new(:top, [parsed]))
       end
 
       def rewrite(node)
