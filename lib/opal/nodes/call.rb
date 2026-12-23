@@ -9,7 +9,7 @@ module Opal
     class CallNode < Base
       handle :send, :csend
 
-      attr_reader :recvr, :meth, :arglist, :iter
+      attr_reader :recvr, :meth, :iter
 
       SPECIALS = {}
 
@@ -24,18 +24,15 @@ module Opal
 
       def initialize(*)
         super
-        @recvr, @meth, *args = *@sexp
-
-        *rest, last_arg = *args
-
+        @recvr, @meth, *@arguments = *@sexp
+        last_arg = @arguments.last
         if last_arg && %i[iter block_pass].include?(last_arg.type)
-          @iter = last_arg
-          args = rest
-        else
-          @iter = nil
+          @iter = @arguments.pop
         end
+      end
 
-        @arglist = s(:arglist, *args)
+      def arglist
+        @arglist ||= s(:arglist, *@arguments)
       end
 
       def compile
@@ -171,10 +168,10 @@ module Opal
           push @with_writer_temp
         elsif splat?
           push expr(arglist)
-        elsif arglist.children.empty?
+        elsif arguments.empty?
           push '[]'
         else
-          push '[', expr(arglist), ']'
+          push '[', argument_fragments, ']'
         end
       end
 
@@ -192,11 +189,24 @@ module Opal
       def compile_simple_call_chain
         compile_receiver
         push dce_use(meth)
-        push method_jsid, '(', expr(arglist), ')'
+        push method_jsid, '(', argument_fragments, ')'
+      end
+
+      def arguments
+        @arglist ? @arglist.children : @arguments
+      end
+
+      # Only multiple arguments need separators with an arglist location.
+      def argument_fragments
+        args = arguments
+        return [] if args.empty?
+        return expr(args.first) if args.size == 1
+
+        expr(arglist)
       end
 
       def splat?
-        arglist.children.any? { |a| a.type == :splat }
+        arguments.any? { |a| a.type == :splat }
       end
 
       def receiver_sexp
@@ -232,7 +242,7 @@ module Opal
       end
 
       def variable_like?
-        arglist == s(:arglist) && recvr.nil? && iter.nil?
+        arguments.empty? && recvr.nil? && iter.nil?
       end
 
       def sexp_with_arglist

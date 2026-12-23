@@ -38,7 +38,7 @@ module Opal
         # as a plain JS callback
         if @iter
           @iter.meta[:plain_js_function] = true
-          @arglist <<= @iter
+          @arguments << @iter
         end
         @iter = nil
       end
