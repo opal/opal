@@ -10,6 +10,19 @@ module Opal
 
       REWRITE_MASKS = Hash.new(0)
 
+      # AST::Node eagerly hashes the children of every new or updated node.
+      # Only a small fraction of compiler nodes are ever used as Hash keys.
+      def initialize(type, children = [], properties = {})
+        @type = type.to_sym
+        @children = children.to_a.freeze
+        assign_properties(properties)
+        freeze
+      end
+
+      def hash
+        [@type, @children, self.class].hash
+      end
+
       def assign_properties(properties)
         # Node#updated also calls this hook. Recompute from the new children:
         # an earlier pass can introduce syntax needed by a later pass.
