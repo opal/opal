@@ -52,7 +52,19 @@ module Opal
         # an earlier pass can introduce syntax needed by a later pass.
         # A .JS call marks every enclosing send, including the operation
         # that consumes it. Ordinary method calls need no DotJsSyntax pass.
-        target = @type == :send && @children[1] == :JS ? :js_receiver : @type
+        target = case @type
+                 when :send
+                   @children[1] == :JS ? :js_receiver : :send
+                 when :const
+                   %i[RUBY_ENGINE RUBY_PLATFORM].include?(@children[1]) ? :engine_constant : :const
+                 when :args
+                   # A single destructured argument can contain duplicate names.
+                   @children.size > 1 ? :multiple_args : :args
+                 when :array
+                   @children.size > 32 ? :large_array : :array
+                 else
+                   @type
+                 end
         mask = REWRITE_MASKS.frozen? ? REWRITE_MASKS[target] : -1
         @children.each do |child|
           if child.is_a?(Node)

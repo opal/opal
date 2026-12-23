@@ -2,6 +2,21 @@ require 'lib/spec_helper'
 require 'support/match_helpers'
 
 RSpec.describe Opal::Compiler do
+  describe 'selective rewrite passes' do
+    it 'recognizes an engine comparison inside a method' do
+      expect_compiled('def f; RUBY_PLATFORM == "opal" ? yes : no; end').to include('$yes()')
+      expect_compiled('def f; RUBY_PLATFORM == "opal" ? yes : no; end').not_to include('$no()')
+    end
+
+    it 'packs a large array inside a small array' do
+      expect_compiled("[[#{(1..33).to_a.join(',')}]]").to include('large_array_unpack')
+    end
+
+    it 'renames repeated arguments in a nested definition' do
+      expect_compiled('class A; def f(_, _); _; end; end').to include('_$2')
+    end
+  end
+
   describe 'multiline x-strings' do
     it 'maps verbatim lines after blank lines and multibyte text' do
       source = "# backtick_javascript: true\n%x{foo('π');\n\nbar();\nbaz();\n}"
