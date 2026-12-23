@@ -13,17 +13,10 @@ module Opal
         push dce_use(name, type: :const)
         if magical_data_const?
           push('$__END__')
-        elsif optimized_access?
-          helper :"#{name}"
-          push "$#{name}"
-        elsif const_scope == s(:cbase) && name == :Opal
-          push "Opal"
-        elsif const_scope == s(:cbase)
-          push "#{top_scope.absolute_const}('#{name}')"
+        elsif const_scope&.type == :cbase
+          compile_absolute
         elsif const_scope
           push "#{top_scope.absolute_const}(", recv(const_scope), ", '#{name}')"
-        elsif compiler.eval?
-          push "#{scope.relative_access}('#{name}')"
         else
           push "#{scope.relative_access}('#{name}')"
         end
@@ -46,8 +39,15 @@ module Opal
       # For a certain case of calls like `::Opal.coerce_to?` we can
       # optimize the calls. We can be sure they are defined from the
       # beginning.
-      def optimized_access?
-        const_scope == s(:cbase) && OPTIMIZED_ACCESS_CONSTS.include?(name)
+      def compile_absolute
+        if OPTIMIZED_ACCESS_CONSTS.include?(name)
+          helper name
+          push "$#{name}"
+        elsif name == :Opal
+          push "Opal"
+        else
+          push "#{top_scope.absolute_const}('#{name}')"
+        end
       end
     end
 

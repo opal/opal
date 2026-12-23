@@ -2,6 +2,12 @@ require 'lib/spec_helper'
 require 'support/match_helpers'
 
 RSpec.describe Opal::Compiler do
+  it 'uses direct constant helpers only for root-qualified names' do
+    js = described_class.new('[::Object, ::Opal, ::Foo, Foo::Object, Object, defined?(::Foo)]').compile
+    expect(js).to include("$Object, Opal, $$$('Foo'), $$$($$('Foo'), 'Object'), $$('Object')")
+    expect(js).to include("$$$('::', 'Foo', 'skip_raise')")
+  end
+
   it 'restores indentation after a nested compilation error' do
     compiler = described_class.new('')
     compiler.indent do

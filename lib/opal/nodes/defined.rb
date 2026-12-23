@@ -169,7 +169,7 @@ module Opal
 
         if const_scope.nil?
           push "(#{const_tmp} = #{scope.relative_access}('#{const_name}', 'skip_raise'))"
-        elsif const_scope == s(:cbase)
+        elsif const_scope.type == :cbase
           push "(#{const_tmp} = #{top_scope.absolute_const}('::', '#{const_name}', 'skip_raise'))"
         else
           const_scope_tmp = compile_defined(const_scope)
