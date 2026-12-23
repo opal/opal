@@ -82,24 +82,24 @@ module Opal
       # because they may have no name
       # def m(*, **); end
       def on_restarg(node)
-        name, _ = *node
-
-        if name
-          node = node.updated(nil, [fix_var_name(name)], meta: { arg_name: name })
-        end
-
-        node
+        node.children.first ? rename_argument(node) : node
       end
 
       alias on_kwrestarg on_restarg
 
       def on_argument(node)
-        node = super(node)
-        name, value = *node
-        fixed_name = fix_var_name(name)
-        new_children = value ? [fixed_name, value] : [fixed_name]
+        rename_argument(super)
+      end
 
-        node.updated(nil, new_children, meta: { arg_name: name })
+      private
+
+      def rename_argument(node)
+        name, value = node.children
+        node.meta[:arg_name] = name
+        fixed_name = fix_var_name(name)
+        return node if fixed_name == name
+
+        node.updated(nil, value ? [fixed_name, value] : [fixed_name])
       end
     end
   end

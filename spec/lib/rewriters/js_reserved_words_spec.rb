@@ -82,6 +82,18 @@ RSpec.describe Opal::Rewriters::JsReservedWords do
   end
 
   context 'normal lvar name' do
+    it 'keeps unchanged arguments and still rewrites their default expressions' do
+      [:arg, :restarg, :kwrestarg].each do |type|
+        arg = s(type, :items)
+        expect(rewrite(arg)).to equal(arg)
+        expect(arg.meta[:arg_name]).to eq(:items)
+      end
+
+      optional = rewrite(s(:optarg, :items, s(:lvar, :var)))
+      expect(optional.children.last).to eq(s(:lvar, :'var$'))
+      expect(optional.meta[:arg_name]).to eq(:items)
+    end
+
     it 'does not modify AST' do
       expect_no_rewriting_for(s(:lvar, :a))
       expect_no_rewriting_for(s(:lvasgn, :a))
