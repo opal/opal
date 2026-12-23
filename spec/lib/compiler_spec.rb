@@ -2,6 +2,24 @@ require 'lib/spec_helper'
 require 'support/match_helpers'
 
 RSpec.describe Opal::Compiler do
+  describe 'multiline x-strings' do
+    it 'maps verbatim lines after blank lines and multibyte text' do
+      source = "# backtick_javascript: true\n%x{foo('π');\n\nbar();\nbaz();\n}"
+      compiler = described_class.new(source)
+      js = compiler.compile
+      expect(js).to include("foo('π');\n\nbar();\nbaz();")
+      index = js.lines.index { |line| line.include?('bar();') }
+      mappings = compiler.source_map.absolute_mappings
+      expect(mappings[index].first[2, 2]).to eq([3, 0])
+      expect(mappings[index + 1].first[2, 2]).to eq([4, 0])
+    end
+
+    it 'preserves separate dynamic string parts for shell commands' do
+      source = "# backtick_javascript: false\n%x{foo\nbar\nbaz\n}"
+      expect_compiled(source).to include('$dstr("foo\n","bar\n","baz\n")')
+    end
+  end
+
   describe 'regexp' do
     it 'should escape regexp' do
       expect_compiled("%r{^/{4,}$}").to include('/^\/{4,}$/')

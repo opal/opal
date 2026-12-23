@@ -164,9 +164,17 @@ class Opal::SourceMap::File
       fragments_by_line.each do |raw_segments|
         generated_column = 0
         segments = []
-        raw_segments.each do |(generated_code, fragment)|
+        raw_segments.each do |(generated_code, fragment, index)|
           unless fragment.is_a?(Opal::Fragment) && fragment.skip_source_map?
-            segments << segment_from_fragment(fragment, generated_column)
+            segment = segment_from_fragment(fragment, generated_column)
+            # Unescaped multiline JavaScript is copied verbatim. Each
+            # continuation starts at column zero on the next source line.
+            if index.positive? && fragment.is_a?(Opal::Fragment) && fragment.sexp &&
+               fragment.sexp.meta[:multiline_xstr]
+              segment[2] += index
+              segment[3] = 0
+            end
+            segments << segment
           end
           generated_column += generated_code.size
         end
@@ -181,12 +189,12 @@ class Opal::SourceMap::File
 
   def fragments_by_line
     raw_mappings = [[]]
-    fragments.flat_map do |fragment|
+    fragments.each do |fragment|
       fragment_code = fragment.code
       splitter = /\r/.match?(fragment_code) ? /\r?\n/ : "\n"
       fragment_lines = fragment_code.split(splitter, -1) # a negative limit won't suppress trailing null values
       fragment_lines.each.with_index do |fragment_line, index|
-        raw_segment = [fragment_line, fragment]
+        raw_segment = [fragment_line, fragment, index]
         if index.zero? && !fragment_line.size.zero?
           raw_mappings.last << raw_segment
         elsif index.zero? && fragment_line.size.zero?

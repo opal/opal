@@ -141,7 +141,11 @@ module Opal
                 stack.pop
               end
             elsif !ignore_incoming?(frag)
-              @call_tree.add_calls(extract_names_from(frag.code), stack)
+              if frag.sexp.meta[:multiline_xstr]
+                frag.code.each_line("\n") { |line| @call_tree.add_calls(extract_names_from(line), stack) }
+              else
+                @call_tree.add_calls(extract_names_from(frag.code), stack)
+              end
             end
           end
         end

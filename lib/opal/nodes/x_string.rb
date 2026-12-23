@@ -14,8 +14,26 @@ module Opal
       end
 
       def compile_send
-        sexp = s(:send, nil, :`, s(:dstr, *children))
+        parts = children.flat_map do |child|
+          if child.meta[:multiline_xstr]
+            XStringNode.expand_lines(child)
+          else
+            child
+          end
+        end
+        sexp = s(:send, nil, :`, s(:dstr, *parts))
         push process(sexp, @level)
+      end
+
+      def self.expand_lines(child)
+        range = child.loc.expression
+        start = range.begin_pos
+        child.children.first.each_line("\n").map do |line|
+          finish = start + line.length
+          location = ::Parser::Source::Range.new(range.source_buffer, start, finish)
+          start = finish
+          AST::Node.new(:str, [line], ::Parser::Source::Map::Collection.new(nil, nil, location))
+        end
       end
 
       def compile_javascript
@@ -46,6 +64,8 @@ module Opal
       # Check if there's only one child or if they're all part of
       # the same line (e.g. because of interpolations)
       def self.single_line?(children)
+        return false if children.any? { |child| child.meta[:multiline_xstr] }
+
         (children.size == 1) || children.none? do |c|
           c.type == :str && c.loc.expression.source.end_with?("\n")
         end
@@ -74,7 +94,7 @@ module Opal
       def compile_child(child)
         case child.type
         when :str
-          value = child.loc.expression.source
+          value = child.meta[:multiline_xstr] ? child.children.first : child.loc.expression.source
           scope.self if value.include? 'self'
           push Fragment.new(value, scope, child)
         when :begin, :gvar, :ivar, :nil

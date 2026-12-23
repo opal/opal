@@ -45,6 +45,8 @@ module Opal
         [rewrite_root(tree), comments, tokens]
       end
 
+      attr_accessor :compact_xstrings
+
       private
 
       # The visitor and its copy hook are internal to Prism 1.9. Leave
@@ -65,6 +67,16 @@ module Opal
           # string node. Keep byte offsets even for multibyte content.
           def string_nodes_from_line_continuations(unescaped, escaped, start_offset, opening)
             return super if escaped.include?('\\') || escaped != unescaped
+
+            # Keep long literal runs intact during rewriting. Require two
+            # nonblank lines so trimming cannot turn this into a single line.
+            if parser.compact_xstrings && opening&.start_with?('%x') &&
+               unescaped.count("\n") >= 3 && unescaped.match?(/\A\s*\S[^\n]*\n\s*\S/)
+              range = srange_offsets(start_offset, start_offset + unescaped.bytesize)
+              part = builder.string_internal([unescaped, range])
+              part.meta[:multiline_xstr] = true
+              return [part]
+            end
 
             parts = []
             unescaped.each_line("\n") do |line|

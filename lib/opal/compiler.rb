@@ -349,6 +349,8 @@ module Opal
       @buffer.source = @source
 
       @parser = Opal::Parser.default_parser
+      # Postprocessors can depend on individual line fragments.
+      @parser.compact_xstrings = !cache_fragments? if @parser.respond_to?(:compact_xstrings=)
 
       # Only DATA needs token positions. Avoid retaining the token stream
       # (and translating it with Prism) for ordinary source files.
