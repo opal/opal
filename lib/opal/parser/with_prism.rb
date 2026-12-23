@@ -53,6 +53,18 @@ module Opal
       # other versions on their own translator until verified.
       if ::Prism::VERSION.start_with?('1.9.')
         class Translator < Compiler
+          # A constant path already supplies its interned name and both
+          # ranges. Avoid slicing the delimiter and building token pairs.
+          def visit_constant_path_node(node)
+            scope = visit(node.parent) if node.parent
+            delimiter = srange(node.delimiter_loc)
+            scope ||= builder.n(:cbase, [], ::Parser::Source::Map.new(delimiter))
+            name = srange(node.name_loc)
+            expression = scope.loc.expression.join(name)
+            location = ::Parser::Source::Map::Constant.new(delimiter, name, expression)
+            builder.n(:const, [scope, node.name], location)
+          end
+
           # Prism already resolves variable reads and interns their names.
           # Avoid creating an :ident and copying it to :lvar, or slicing
           # the source to recover the name of an instance or class variable.

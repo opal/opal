@@ -3,6 +3,22 @@
 require 'lib/spec_helper'
 
 RSpec.describe Opal::Parser do
+  it 'preserves root and nested constant ranges in reads and assignments' do
+    buffer = described_class::SourceBuffer.new('test.rb')
+    buffer.source = '"λ"; ::A::B = ::C::D'
+    assignment = described_class.default_parser.parse(buffer).children.first.children.last
+    expect(assignment.type).to eq(:casgn)
+    expect(assignment.loc.name.source).to eq('B')
+    expect(assignment.children.first.loc.expression.source).to eq('::A')
+    value = assignment.children.last
+    expect(value.loc.expression.source).to eq('::C::D')
+    expect(value.loc.name.column).to eq(19)
+    expect(value.loc.double_colon.source).to eq('::')
+    root = value.children.first.children.first
+    expect(root.type).to eq(:cbase)
+    expect(root.loc.expression.column).to eq(14)
+  end
+
   it 'retains variable names and their ranges inside a nested scope' do
     buffer = described_class::SourceBuffer.new('test.rb')
     buffer.source = 'def f(x); [x, @字, @@items]; end'
