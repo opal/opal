@@ -50,6 +50,7 @@ module Opal
 
         @stats    = {}
         @entries  = {}
+        @entry_names = {}
         @patterns = {}
       end
 
@@ -84,14 +85,7 @@ module Opal
       # `~` swap files. Returns an empty `Array` if the directory does
       # not exist.
       def entries(path)
-        @entries[path.to_s] ||= begin
-          pathname = Pathname.new(path)
-          if pathname.directory?
-            pathname.entries.reject { |entry| entry.to_s =~ /^\.|~$|^\#.*\#$/ }.sort
-          else
-            []
-          end
-        end
+        @entries[path.to_s] ||= visible_entries(entry_names(path))
       end
 
       # A cached version of `File.stat`. Returns nil if the file does
@@ -129,16 +123,28 @@ module Opal
         match(dirname, basename, &block) if paths_contain?(dirname)
       end
 
+      # Trail creates a fresh index for each lookup. Keep raw names until
+      # we know which entries need Pathname ordering and extension ranking.
+      def entry_names(path)
+        key = path.to_s
+        @entry_names[key] ||= File.directory?(key) ? Dir.entries(key) : []
+      end
+
+      def visible_entries(names)
+        names.reject { |name| name =~ /^\.|~$|^\#.*\#$/ }.map { |name| Pathname.new(name) }.sort
+      end
+
       # Checks if the path is actually on the file system and performs
       # any syscalls if necessary.
       def match(dirname, basename)
         # Potential `entries` syscall
-        matches = entries(dirname)
+        names = entry_names(dirname)
+        return if names.empty?
 
-        pattern = pattern_for(basename)
-        matches = matches.select { |m| m.to_s =~ pattern }
+        matches = visible_entries(names.grep(pattern_for(basename)))
+        matches = sort_matches(matches, basename) if matches.size > 1
 
-        sort_matches(matches, basename).each do |path|
+        matches.each do |path|
           pathname = dirname.join(path)
 
           # Potential `stat` syscall
