@@ -1,3 +1,5 @@
+# frozen_string_literal: true
+
 require 'lib/spec_helper'
 require 'support/rewriters_helper'
 require 'opal/rewriters/base'
@@ -13,6 +15,18 @@ RSpec.describe Opal::Rewriters::Base do
 
   let(:node) { ast_of('INJECTED') } # s(:const, nil, :INJECTED)
   let(:rewriter) { described_class.new }
+
+  it 'visits blocks introduced by an earlier numbered block rewrite' do
+    call = ast_of('items.map { _1 }')
+    expect(call.children.last.type).to eq(:iter)
+    expect(call.children.last.meta[:original_args].children.first.children).to eq([:_1])
+  end
+
+  it 'tracks syntax added by updating an existing subtree' do
+    tree = parse_without_rewriting('1')
+    updated = tree.updated(nil, [s(:op_asgn, s(:lvasgn, :x), :+, s(:int, 2))])
+    expect(Opal::Rewriter.new(updated).process).to eq(parse('x = x + 2'))
+  end
 
   describe '#prepend_to_body' do
     context 'for empty body' do

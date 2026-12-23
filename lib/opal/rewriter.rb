@@ -54,24 +54,36 @@ module Opal
       end
     end
 
-    use Rewriters::OpalEngineCheck
-    use Rewriters::ForRewriter
-    use Rewriters::Numblocks
-    use Rewriters::ForwardArgs
-    use Rewriters::BlockToIter
-    use Rewriters::TargetedPatches
-    use Rewriters::DotJsSyntax
-    use Rewriters::PatternMatching
+    # Each bit means a pass may have work in this subtree. Only opt in
+    # built-in passes; extensions continue to see the entire tree.
+    def self.use_for(rewriter, *types)
+      bit = 1 << list.size
+      types.each { |type| AST::Node::REWRITE_MASKS[type] |= bit }
+      rewriter.rewrite_mask = bit
+      use(rewriter)
+    end
+    private_class_method :use_for
+
+    use_for Rewriters::OpalEngineCheck, :const
+    use_for Rewriters::ForRewriter, :for
+    use_for Rewriters::Numblocks, :numblock
+    use_for Rewriters::ForwardArgs, :forward_args, :forward_arg, :forwarded_args,
+            :forwarded_restarg, :forwarded_kwrestarg, :restarg, :kwrestarg, :blockarg, :block_pass
+    use_for Rewriters::BlockToIter, :block
+    use_for Rewriters::TargetedPatches, :def, :array
+    use_for Rewriters::DotJsSyntax, :send
+    use_for Rewriters::PatternMatching, :match_pattern, :match_pattern_p, :case_match
     use Rewriters::JsReservedWords
-    use Rewriters::LogicalOperatorAssignment
-    use Rewriters::BinaryOperatorAssignment
-    use Rewriters::Hashes::KeyDuplicatesRewriter
-    use Rewriters::ReturnableLogic
-    use Rewriters::DeduplicateArgName
-    use Rewriters::DumpArgs
-    use Rewriters::MlhsArgs
-    use Rewriters::InlineArgs
-    use Rewriters::ThrowerFinder
+    use_for Rewriters::LogicalOperatorAssignment, :or_asgn, :and_asgn
+    use_for Rewriters::BinaryOperatorAssignment, :op_asgn
+    use_for Rewriters::Hashes::KeyDuplicatesRewriter, :pair, :kwsplat
+    use_for Rewriters::ReturnableLogic, :if, :case, :or, :and, :begin
+    use_for Rewriters::DeduplicateArgName, :args
+    use_for Rewriters::DumpArgs, :def, :defs, :iter
+    use_for Rewriters::MlhsArgs, :mlhs
+    use_for Rewriters::InlineArgs, :def, :defs, :iter
+    use_for Rewriters::ThrowerFinder, :break, :retry, :redo, :rescue
+    AST::Node::REWRITE_MASKS.freeze
 
     def initialize(sexp)
       @sexp = sexp
@@ -83,6 +95,9 @@ module Opal
       self.class.list.each do |rewriter_class|
         next if self.class.rewritter_disabled?(rewriter_class)
         rewriter = rewriter_class.new
+        if rewriter.is_a?(Rewriters::Base)
+          rewriter.rewrite_mask = rewriter_class.rewrite_mask
+        end
         @sexp = rewriter.process(@sexp)
       end
 

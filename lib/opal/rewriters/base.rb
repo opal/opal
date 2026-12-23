@@ -6,6 +6,11 @@ require 'opal/ast/node'
 module Opal
   module Rewriters
     class Base < ::Parser::AST::Processor
+      class << self
+        attr_accessor :rewrite_mask
+      end
+      attr_writer :rewrite_mask
+
       class DummyLocation
         def node=(*)
           # stub
@@ -111,6 +116,8 @@ module Opal
 
       # Intercept the main call and assign current node.
       def process(node)
+        return node if @rewrite_mask && node.is_a?(AST::Node) && (node.rewrite_mask & @rewrite_mask).zero?
+
         self.current_node = node
         super
       ensure
