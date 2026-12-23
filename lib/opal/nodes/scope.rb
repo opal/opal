@@ -16,8 +16,14 @@ module Opal
 
       attr_reader :scope_name
       attr_reader :locals
-      attr_reader :ivars
-      attr_reader :gvars
+
+      def ivars
+        @ivars ||= []
+      end
+
+      def gvars
+        @gvars ||= []
+      end
 
       attr_accessor :mid
 
@@ -25,7 +31,9 @@ module Opal
       attr_accessor :defs
 
       # used by modules to know what methods to donate to includees
-      attr_reader :methods
+      def methods
+        @methods ||= []
+      end
 
       attr_accessor :catch_return, :has_break, :has_retry
 
@@ -37,22 +45,22 @@ module Opal
         @locals   = []
         @temps    = []
         @args     = []
-        @ivars    = []
-        @gvars    = []
+        @ivars    = nil
+        @gvars    = nil
         @parent   = nil
-        @queue    = []
+        @queue    = nil
         @unique   = 'a'
-        @while_stack = []
+        @while_stack = nil
         @identity = nil
         @defs     = nil
 
-        @methods = []
+        @methods = nil
 
         @uses_block = false
         @in_ensure = false
 
         # used by classes to store all ivars used in direct def methods
-        @proto_ivars = []
+        @proto_ivars = nil
       end
 
       def in_scope
@@ -128,7 +136,7 @@ module Opal
       # Vars to use inside each scope
       def to_vars
         fragments = []
-        proto = class? && !@proto_ivars.empty?
+        proto = class? && @proto_ivars
         if proto || !@temps.empty? || !@locals.empty?
           fragments << fragment('var ')
         end
@@ -150,11 +158,11 @@ module Opal
         end
 
         indent = @compiler.parser_indent
-        unless ivars.empty?
+        if @ivars && !@ivars.empty?
           iv = ivars.map { |ivar| "if (self#{ivar} == null) self#{ivar} = nil;\n" }
           fragments << fragment("#{indent}#{iv.join indent}")
         end
-        unless gvars.empty?
+        if @gvars && !@gvars.empty?
           gv = gvars.map { |gvar| "if ($gvars#{gvar} == null) $gvars#{gvar} = nil;\n" }
           fragments << fragment("#{indent}#{gv.join indent}")
         end
@@ -170,15 +178,16 @@ module Opal
         if def_in_class?
           @parent.add_proto_ivar ivar
         else
-          @ivars << ivar unless @ivars.include? ivar
+          ivars << ivar unless ivars.include? ivar
         end
       end
 
       def add_scope_gvar(gvar)
-        @gvars << gvar unless @gvars.include? gvar
+        gvars << gvar unless gvars.include? gvar
       end
 
       def add_proto_ivar(ivar)
+        @proto_ivars ||= []
         @proto_ivars << ivar unless @proto_ivars.include? ivar
       end
 
@@ -221,7 +230,7 @@ module Opal
       end
 
       def new_temp
-        return @queue.pop unless @queue.empty?
+        return @queue.pop if @queue && !@queue.empty?
 
         tmp = next_temp
         @temps << tmp
@@ -239,21 +248,21 @@ module Opal
       end
 
       def queue_temp(name)
-        @queue << name
+        (@queue ||= []) << name
       end
 
       def push_while
         info = {}
-        @while_stack.push info
+        (@while_stack ||= []).push info
         info
       end
 
       def pop_while
-        @while_stack.pop
+        @while_stack&.pop
       end
 
       def in_while?
-        !@while_stack.empty?
+        !@while_stack.nil? && !@while_stack.empty?
       end
 
       def uses_block!

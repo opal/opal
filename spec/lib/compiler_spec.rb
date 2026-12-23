@@ -2,6 +2,24 @@ require 'lib/spec_helper'
 require 'support/match_helpers'
 
 RSpec.describe Opal::Compiler do
+  it 'keeps loop state and recycled temporaries local to each scope' do
+    compiler = described_class.new('')
+    scope, other = Array.new(2) { Opal::Nodes::ScopeNode.new(Opal::AST::Node.new(:def), :stmt, compiler) }
+    expect(scope.in_while?).to be(false)
+    outer = scope.push_while
+    scope.push_while
+    scope.pop_while
+    expect(scope.in_while?).to be(true)
+    expect(other.in_while?).to be(false)
+    expect(scope.pop_while).to equal(outer)
+    expect(scope.in_while?).to be(false)
+
+    scope.queue_temp('$saved')
+    expect(other.new_temp).to eq('$a')
+    expect(scope.new_temp).to eq('$saved')
+    expect(scope.new_temp).to eq('$a')
+  end
+
   it 'declares locals before the prototype and initializes globals in the method' do
     js = described_class.new('class A; x = 1; def f; @foo || $bar; end; end').compile
     expect(js).to include('var x = nil, $proto = self.$$prototype;', '$proto.foo = nil;')
