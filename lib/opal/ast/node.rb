@@ -32,14 +32,16 @@ module Opal
         [@type, @children, self.class].hash
       end
 
-      # AST::Node#updated allocates an empty properties hash even when
-      # a visitor returns the original children. Most passes do just that.
+      # Use AST's copy hook directly: we accept nil properties and can
+      # avoid both the empty hash and a second comparison of changed trees.
       def updated(type = nil, children = nil, properties = nil)
-        if properties.nil? && (!type || type == @type) && (!children || @children == children)
-          return self
-        end
+        type ||= @type
+        children ||= @children
+        return self if properties.nil? && type == @type && @children == children
 
-        super
+        copy = original_dup
+        copy.send(:initialize, type, children, properties)
+        copy
       end
 
       def assign_properties(properties)

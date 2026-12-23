@@ -3,6 +3,17 @@
 require 'lib/spec_helper'
 
 RSpec.describe Opal::AST::Node do
+  it 'retains source and metadata while recomputing rewrite targets for changed children' do
+    map = ::Parser::Source::Map.new(nil)
+    node = described_class.new(:begin, [described_class.new(:nil)], map)
+    node.meta[:kind] = :eval
+    changed = node.updated(nil, [described_class.new(:for)])
+    expect(changed.loc).to equal(map)
+    expect(changed.meta[:kind]).to eq(:eval)
+    expect(changed.rewrite_mask).not_to eq(node.rewrite_mask)
+    expect(changed).to be_frozen
+  end
+
   it 'links parser maps to their owners even when a frozen map is reused' do
     map = ::Parser::Source::Map.new(nil)
     first = described_class.new(:nil, [], map)
