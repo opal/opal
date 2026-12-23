@@ -53,7 +53,27 @@ module Opal
       # other versions on their own translator until verified.
       if ::Prism::VERSION.start_with?('1.9.')
         class Translator < Compiler
+          # Prism already resolves variable reads and interns their names.
+          # Avoid creating an :ident and copying it to :lvar, or slicing
+          # the source to recover the name of an instance or class variable.
+          def visit_local_variable_read_node(node)
+            variable_read(:lvar, node)
+          end
+
+          def visit_instance_variable_read_node(node)
+            variable_read(:ivar, node)
+          end
+
+          def visit_class_variable_read_node(node)
+            variable_read(:cvar, node)
+          end
+
           private
+
+          def variable_read(type, node)
+            location = ::Parser::Source::Map::Variable.new(srange(node.location))
+            builder.n(type, [node.name], location)
+          end
 
           # Prism constructs the base visitor explicitly for nested scopes.
           def copy_compiler(**options)

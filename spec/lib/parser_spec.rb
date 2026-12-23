@@ -3,6 +3,16 @@
 require 'lib/spec_helper'
 
 RSpec.describe Opal::Parser do
+  it 'retains variable names and their ranges inside a nested scope' do
+    buffer = described_class::SourceBuffer.new('test.rb')
+    buffer.source = 'def f(x); [x, @字, @@items]; end'
+    reads = described_class.default_parser.parse(buffer).children.first.children.last.children
+    expect(reads.map(&:type)).to eq(%i[lvar ivar cvar])
+    expect(reads.map { |read| read.children.first }).to eq(%i[x @字 @@items])
+    expect(reads.map { |read| read.loc.name.source }).to eq(%w[x @字 @@items])
+    expect(reads.map(&:column)).to eq([11, 14, 18])
+  end
+
   it 'preserves physical line ranges and escaped continuations inside methods' do
     buffer = described_class::SourceBuffer.new('test.rb')
     buffer.source = "def f; `λ\n\n字`; end"
