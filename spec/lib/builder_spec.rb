@@ -36,6 +36,31 @@ RSpec.describe Opal::Builder do
     expect(builder.build('opal').to_s).to match('(Opal);')
   end
 
+  it 'uses the path resolved while reading a dependency for its filename and processor' do
+    reader = builder_with_paths.path_reader
+    expect(reader).to receive(:expand).with('fixtures/no_requires').once.and_call_original
+    asset = builder.process_require_threadsafely('fixtures/no_requires', [], {})
+    expect(asset.filename).to eq('fixtures/no_requires.rb')
+    expect(asset.abs_path).to eq(File.expand_path('fixtures/no_requires.rb', __dir__))
+  end
+
+  it 'preserves the read and expansion protocol of custom readers' do
+    reader = Class.new(Opal::PathReader) do
+      def read(_path)
+        raise 'unexpected block' if block_given?
+        'nil'
+      end
+
+      def expand(_path)
+        '/virtual/example.rb'
+      end
+    end
+    builder.path_reader = reader.new
+    asset = builder.process_require_threadsafely('virtual/example', [], {})
+    expect(asset.abs_path).to eq('/virtual/example.rb')
+    expect(asset.filename).to eq('virtual/example.rb')
+  end
+
   it 'respect #require_tree calls' do
     expect(builder_with_paths.build('fixtures/require_tree_test').to_s).to include('Opal.modules["fixtures/required_tree_test/required_file1"]')
   end

@@ -143,13 +143,22 @@ module Opal
     def process_require_threadsafely(rel_path, autoloads, options)
       autoload = autoloads.include? rel_path
 
-      source = stub?(rel_path) ? '' : read(rel_path, autoload)
+      resolved = nil
+      source = if stub?(rel_path)
+                 ''
+               elsif instance_of?(Builder) && path_reader.instance_of?(PathReader)
+                 read(rel_path, autoload) { |path| resolved = path }
+               else
+                 read(rel_path, autoload)
+               end
 
       # The handling is delegated to the runtime
       return if source.nil?
 
-      abs_path = expand_path(rel_path)
-      rel_path = expand_ext(rel_path)
+      # The default reader already resolved the dependency. Readers that
+      # only return source and stubs still use the normal expansion hooks.
+      abs_path = resolved || expand_path(rel_path)
+      rel_path = resolved ? with_extension(rel_path, resolved) : expand_ext(rel_path)
       asset = processor_for(source, rel_path, abs_path, autoload, options.merge(requirable: true))
       process_requires(
         rel_path,
@@ -241,15 +250,7 @@ module Opal
 
     def expand_ext(path)
       abs_path = path_reader.expand(path)
-
-      if abs_path
-        File.join(
-          File.dirname(path),
-          File.basename(abs_path)
-        )
-      else
-        path
-      end
+      abs_path ? with_extension(path, abs_path) : path
     end
 
     # Output method #compiled_source aims to replace #to_s
@@ -260,6 +261,10 @@ module Opal
     end
 
     private
+
+    def with_extension(path, abs_path)
+      File.join(File.dirname(path), File.basename(abs_path))
+    end
 
     # NOTE: `cwd` is applied by the options loop in #initialize, before this
     # reader exists, so it has to be handed over at construction time.
@@ -307,8 +312,8 @@ module Opal
       processor.new(source, rel_path, abs_path, @compiler_options.merge(options))
     end
 
-    def read(path, autoload)
-      path_reader.read(path) || begin
+    def read(path, autoload, &block)
+      path_reader.read(path, &block) || begin
         print_list = ->(list) { "- #{list.join("\n- ")}\n" }
         message = "can't find file: #{path.inspect} in:\n" +
                   print_list[path_reader.paths] +

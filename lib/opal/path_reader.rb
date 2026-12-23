@@ -21,9 +21,12 @@ module Opal
 
     attr_accessor :cwd
 
+    # Yield the resolved filename so the builder can use the same path
+    # for selecting a processor without another filesystem lookup.
     def read(path)
       full_path = expand(path)
       return nil if full_path.nil?
+      yield full_path if block_given?
       File.open(full_path, 'rb:UTF-8', &:read) if File.exist?(full_path)
     end
 
