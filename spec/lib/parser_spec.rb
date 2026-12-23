@@ -3,6 +3,19 @@
 require 'lib/spec_helper'
 
 RSpec.describe Opal::Parser do
+  it 'preserves physical line ranges and escaped continuations inside methods' do
+    buffer = described_class::SourceBuffer.new('test.rb')
+    buffer.source = "def f; `λ\n\n字`; end"
+    body = described_class.default_parser.parse(buffer).children.first.children.last
+    expect(body.children.map { |part| part.loc.expression.source }).to eq(%W[λ\n \n 字])
+    expect(body.children.map(&:line)).to eq([1, 2, 3])
+
+    buffer = described_class::SourceBuffer.new('test.rb')
+    buffer.source = "def f; \"a\\\nb\"; end"
+    body = described_class.default_parser.parse(buffer).children.first.children.last
+    expect(body.children).to eq(['ab'])
+  end
+
   it 'distinguishes Unicode and byte escapes in binary source on every parse path' do
     buffer = described_class::SourceBuffer.new('test.rb')
     buffer.source = "# encoding: binary\n" + '["\u{ab}", "\xC2\xAB"]'

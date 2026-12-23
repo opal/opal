@@ -47,6 +47,40 @@ module Opal
 
       private
 
+      # The visitor and its copy hook are internal to Prism 1.9. Leave
+      # other versions on their own translator until verified.
+      if ::Prism::VERSION.start_with?('1.9.')
+        class Translator < Compiler
+          private
+
+          # Prism constructs the base visitor explicitly for nested scopes.
+          def copy_compiler(**options)
+            self.class.new(
+              parser, offset_cache, forwarding: forwarding,
+              in_destructure: in_destructure, in_pattern: in_pattern, **options
+            )
+          end
+
+          # Without escapes, each physical line is exactly one parser
+          # string node. Keep byte offsets even for multibyte content.
+          def string_nodes_from_line_continuations(unescaped, escaped, start_offset, opening)
+            return super if escaped.include?('\\') || escaped != unescaped
+
+            parts = []
+            unescaped.each_line("\n") do |line|
+              finish = start_offset + line.bytesize
+              parts << builder.string_internal([line, srange_offsets(start_offset, finish)])
+              start_offset = finish
+            end
+            parts
+          end
+        end
+
+        def build_ast(program, offset_cache)
+          program.accept(Translator.new(self, offset_cache))
+        end
+      end
+
       # Prism's translation loses the UTF-8 encoding of Unicode escapes
       # inside binary source. Keep byte escapes and Unicode escapes distinct.
       def ruby_lexer
