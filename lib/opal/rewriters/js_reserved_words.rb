@@ -29,15 +29,15 @@ module Opal
       RESERVED_FUNCTION_NAMES = /#{REGEXP_START}(?:Array)#{REGEXP_END}/.freeze
 
       def self.valid_name?(name)
-        BASIC_IDENTIFIER_RULES =~ name && !(
-          ES51_RESERVED_WORD =~ name ||
-          ES3_RESERVED_WORD_EXCLUSIVE =~ name ||
-          IMMUTABLE_PROPS =~ name
+        BASIC_IDENTIFIER_RULES.match?(name) && !(
+          ES51_RESERVED_WORD.match?(name) ||
+          ES3_RESERVED_WORD_EXCLUSIVE.match?(name) ||
+          IMMUTABLE_PROPS.match?(name)
         )
       end
 
       def self.valid_ivar_name?(name)
-        !(PROTO_SPECIAL_PROPS =~ name || PROTO_SPECIAL_METHODS =~ name)
+        !(PROTO_SPECIAL_PROPS.match?(name) || PROTO_SPECIAL_METHODS.match?(name))
       end
 
       def fix_var_name(name)
@@ -49,41 +49,33 @@ module Opal
       end
 
       def on_lvar(node)
-        name, _ = *node
-        node = node.updated(nil, [fix_var_name(name)])
-        super(node)
+        name = node.children.first
+        fixed = fix_var_name(name)
+        fixed == name ? super : super(node.updated(nil, [fixed]))
       end
 
       def on_lvasgn(node)
         name, value = *node
 
-        node =
-          if value
-            node.updated(nil, [fix_var_name(name), value])
-          else
-            node.updated(nil, [fix_var_name(name)])
-          end
+        fixed = fix_var_name(name)
+        return super if fixed == name
 
-        super(node)
+        super(node.updated(nil, value ? [fixed, value] : [fixed]))
       end
 
       def on_ivar(node)
-        name, _ = *node
-        node = node.updated(nil, [fix_ivar_name(name)])
-        super(node)
+        name = node.children.first
+        fixed = fix_ivar_name(name)
+        fixed == name ? super : super(node.updated(nil, [fixed]))
       end
 
       def on_ivasgn(node)
         name, value = *node
 
-        node =
-          if value
-            node.updated(nil, [fix_ivar_name(name), value])
-          else
-            node.updated(nil, [fix_ivar_name(name)])
-          end
+        fixed = fix_ivar_name(name)
+        return super if fixed == name
 
-        super(node)
+        super(node.updated(nil, value ? [fixed, value] : [fixed]))
       end
 
       # Restarg and kwrestarg are special cases
