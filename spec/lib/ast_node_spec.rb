@@ -3,6 +3,24 @@
 require 'lib/spec_helper'
 
 RSpec.describe Opal::AST::Node do
+  it 'links parser maps to their owners even when a frozen map is reused' do
+    map = ::Parser::Source::Map.new(nil)
+    first = described_class.new(:nil, [], map)
+    second = described_class.new(:self, [], map)
+    expect(first.loc).to equal(map)
+    expect(first.loc.node).to equal(first)
+    expect(second.loc.node).to equal(second)
+    expect(second.loc).to be_frozen
+  end
+
+  it 'reuses equivalent nodes but still applies metadata-only updates' do
+    node = described_class.new(:int, [1])
+    expect(node.updated(:int, [1])).to equal(node)
+    updated = node.updated(nil, nil, meta: { kind: :eval }.freeze)
+    expect(updated).not_to equal(node)
+    expect(updated.meta[:kind]).to eq(:eval)
+  end
+
   it 'does not hash children when constructing or updating a tree' do
     value = Object.new
     expect(value).not_to receive(:hash)

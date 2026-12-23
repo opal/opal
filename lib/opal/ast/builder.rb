@@ -9,7 +9,7 @@ module Opal
       self.emit_lambda = true
 
       def n(type, children, location)
-        ::Opal::AST::Node.new(type, children, location: location)
+        ::Opal::AST::Node.new(type, children, location)
       end
     end
   end

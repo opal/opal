@@ -12,10 +12,19 @@ module Opal
 
       # AST::Node eagerly hashes the children of every new or updated node.
       # Only a small fraction of compiler nodes are ever used as Hash keys.
-      def initialize(type, children = [], properties = {})
+      def initialize(type, children = [], properties = nil)
         @type = type.to_sym
         @children = children.to_a.freeze
-        assign_properties(properties)
+        @meta ||= {}
+        # Parser builders already have a source map. Passing it directly
+        # avoids a one-entry properties hash for each parsed node.
+        if properties.is_a?(::Parser::Source::Map)
+          @location = properties.frozen? ? properties.dup : properties
+          @location.node = self
+        elsif properties
+          assign_properties(properties)
+        end
+        set_rewrite_mask
         freeze
       end
 
@@ -23,7 +32,22 @@ module Opal
         [@type, @children, self.class].hash
       end
 
+      # AST::Node#updated allocates an empty properties hash even when
+      # a visitor returns the original children. Most passes do just that.
+      def updated(type = nil, children = nil, properties = nil)
+        if properties.nil? && (!type || type == @type) && (!children || @children == children)
+          return self
+        end
+
+        super
+      end
+
       def assign_properties(properties)
+        @meta.merge!(properties[:meta]) if properties[:meta]
+        super
+      end
+
+      def set_rewrite_mask
         # Node#updated also calls this hook. Recompute from the new children:
         # an earlier pass can introduce syntax needed by a later pass.
         # A .JS call marks every enclosing send, including the operation
@@ -38,16 +62,8 @@ module Opal
           end
         end
         @rewrite_mask = mask
-
-        if meta = properties[:meta]
-          meta = meta.dup if meta.frozen?
-          @meta.merge!(meta)
-        else
-          @meta ||= {}
-        end
-
-        super
       end
+      private :set_rewrite_mask
 
       def line
         loc.line if loc
