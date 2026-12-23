@@ -2,6 +2,16 @@ require 'lib/spec_helper'
 require 'support/match_helpers'
 
 RSpec.describe Opal::Compiler do
+  it 'counts required keywords once and preserves optional arity with checks enabled or disabled' do
+    source = 'def f(x, y=1, z:, w:, **kw); x; end; ->(x, y: 1) { x }'
+    unchecked = described_class.new(source, arity_check: false).compile
+    expect(unchecked).to include('}, -3)', '}, -2)')
+    expect(unchecked).not_to include('$arity = arguments.length')
+
+    checked = described_class.new(source, arity_check: true).compile
+    expect(checked).to include('$ac($arity, -3,', '$block_ac($arity, -2,')
+  end
+
   it 'uses direct constant helpers only for root-qualified names' do
     js = described_class.new('[::Object, ::Opal, ::Foo, Foo::Object, Object, defined?(::Foo)]').compile
     expect(js).to include("$Object, Opal, $$$('Foo'), $$$($$('Foo'), 'Object'), $$('Object')")

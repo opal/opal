@@ -25,7 +25,32 @@ module Opal
 
       # Returns code used in debug mode to check arity of method call
       def compile_arity_check
-        push process(arity_check_node)
+        return if compiler.runtime_mode?
+
+        @arity = argument_arity
+        push process(arity_check_node) if compiler.arity_check?
+      end
+
+      # Count the original parameters without building argument groups
+      # or a check node when only the arity metadata is needed.
+      def argument_arity
+        required = 0
+        optional = required_keywords = optional_keywords = false
+        original_args.children.each do |arg|
+          case arg.type
+          when :arg, :mlhs
+            required += 1
+          when :optarg, :restarg
+            optional = true
+          when :kwarg
+            required_keywords = true
+          when :kwoptarg, :kwrestarg
+            optional_keywords = true
+          end
+        end
+        # All keywords together count as one argument.
+        required += 1 if required_keywords
+        optional || (optional_keywords && !required_keywords) ? -required - 1 : required
       end
 
       def compile_block_arg

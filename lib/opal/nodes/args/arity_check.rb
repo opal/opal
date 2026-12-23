@@ -25,17 +25,11 @@ module Opal
       end
 
       def compile
-        return if compiler.runtime_mode?
-
-        scope.arity = arity
-
-        return unless compiler.arity_check?
-
         unless arity_checks.empty?
           helper :ac
           meth = scope.mid.to_s.inspect
           line 'var $arity = arguments.length;'
-          push " if (#{arity_checks.join(' || ')}) { $ac($arity, #{arity}, this, #{meth}); }"
+          push " if (#{arity_checks.join(' || ')}) { $ac($arity, #{scope.arity}, this, #{meth}); }"
         end
       end
 
@@ -74,59 +68,12 @@ module Opal
 
         @arity_checks
       end
-
-      def arity
-        if @restarg || @optargs.any? || has_only_optional_kwargs?
-          negative_arity
-        else
-          positive_arity
-        end
-      end
-
-      def negative_arity
-        required_plain_args = all_args.select do |arg|
-          %i[arg mlhs].include?(arg.type)
-        end
-
-        result = required_plain_args.size
-
-        if has_required_kwargs?
-          result += 1
-        end
-
-        result = -result - 1
-
-        result
-      end
-
-      def positive_arity
-        result = all_args.size
-
-        result -= kwargs.size
-        result += 1 if kwargs.any?
-
-        result
-      end
-
-      def has_only_optional_kwargs?
-        kwargs.any? && kwargs.all? { |arg| %i[kwoptarg kwrestarg].include?(arg.type) }
-      end
-
-      def has_required_kwargs?
-        kwargs.any? { |arg| arg.type == :kwarg }
-      end
     end
 
     class IterArityCheckNode < ArityCheckNode
       handle :iter_arity_check
 
       def compile
-        return if compiler.runtime_mode?
-
-        scope.arity = arity
-
-        return unless compiler.arity_check?
-
         unless arity_checks.empty?
           parent_scope = scope
           until parent_scope.def? || parent_scope.class_scope? || parent_scope.top?
@@ -150,7 +97,7 @@ module Opal
 
           line "if (#{identity}.$$is_lambda || #{identity}.$$define_meth) {"
           line '  var $arity = arguments.length;'
-          line "  if (#{arity_checks.join(' || ')}) { $block_ac($arity, #{arity}, #{context}); }"
+          line "  if (#{arity_checks.join(' || ')}) { $block_ac($arity, #{scope.arity}, #{context}); }"
           line '}'
         end
       end
