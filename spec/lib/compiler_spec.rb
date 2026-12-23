@@ -30,6 +30,13 @@ RSpec.describe Opal::Compiler do
   end
 
   describe 'selective rewrite passes' do
+    it 'keeps simple methods inline while initializing missing block arguments' do
+      source = 'def f(x); x; end; def self.g(y); y; end; each { |z| z }'
+      js = described_class.new(source).compile
+      expect(js).to include('if (z == null) z = nil')
+      expect(js).not_to include('if (x == null)', 'if (y == null)')
+    end
+
     it 'folds only assignments whose value is returned by the method' do
       expect_compiled('class A; def f; log; result = value; result; end; end').not_to include('result =')
       expect_compiled('def f(other); result = value; other; end').to include('result =')

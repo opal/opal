@@ -28,6 +28,7 @@ module Opal
       def on_def(node)
         node = super(node)
         mid, args, body = *node
+        return node if already_inline?(args, body)
 
         body ||= s(:nil) # prevent returning initialization statement
 
@@ -41,6 +42,7 @@ module Opal
       def on_defs(node)
         node = super(node)
         recv, mid, args, body = *node
+        return node if already_inline?(args, body)
 
         body ||= s(:nil) # prevent returning initialization statement
 
@@ -54,6 +56,7 @@ module Opal
       def on_iter(node)
         node = super(node)
         args, body = *node
+        return node if args.children.empty? && normalized_body?(body)
 
         body ||= s(:nil) # prevent returning initialization statement
 
@@ -63,6 +66,17 @@ module Opal
 
         node.updated(nil, [inline_args, body])
       end
+
+      # Required positional method arguments are already inline. Blocks
+      # still need nil initialization for missing positional arguments.
+      def already_inline?(args, body)
+        normalized_body?(body) && args.children.all? { |arg| arg.type == :arg }
+      end
+
+      def normalized_body?(body)
+        body && body.type != :kwbegin && (body.type != :begin || body.children.size > 1)
+      end
+      private :already_inline?, :normalized_body?
 
       class Initializer < ::Opal::Rewriters::Base
         attr_reader :inline, :initialization
