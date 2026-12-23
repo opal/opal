@@ -24,18 +24,38 @@ module Opal
         warning.level != :verbose
       end
 
+      def parse(buffer)
+        return ruby_lexer.parse(buffer) if buffer.source.encoding == Encoding::BINARY
+
+        super
+      end
+
       # Unlike parser's lexer, Prism doesn't call #parse for these APIs.
       def parse_with_comments(buffer)
+        return ruby_lexer.parse_with_comments(buffer) if buffer.source.encoding == Encoding::BINARY
+
         tree, comments = super
         [rewrite_root(tree), comments]
       end
 
       def tokenize(buffer, recover = false)
+        return ruby_lexer.tokenize(buffer, recover) if buffer.source.encoding == Encoding::BINARY
+
         tree, comments, tokens = super
         [rewrite_root(tree), comments, tokens]
       end
 
       private
+
+      # Prism's translation loses the UTF-8 encoding of Unicode escapes
+      # inside binary source. Keep byte escapes and Unicode escapes distinct.
+      def ruby_lexer
+        parser = WithRubyLexer.default_parser
+        parser.diagnostics.consumer = diagnostics.consumer
+        parser.diagnostics.all_errors_are_fatal = diagnostics.all_errors_are_fatal
+        parser.diagnostics.ignore_warnings = diagnostics.ignore_warnings
+        parser
+      end
 
       # Prism reports byte offsets; parser ranges count characters. Avoid
       # allocating a String for every character of a multibyte source file.

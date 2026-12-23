@@ -3,6 +3,20 @@
 require 'lib/spec_helper'
 
 RSpec.describe Opal::Parser do
+  it 'distinguishes Unicode and byte escapes in binary source on every parse path' do
+    buffer = described_class::SourceBuffer.new('test.rb')
+    buffer.source = "# encoding: binary\n" + '["\u{ab}", "\xC2\xAB"]'
+    parser = described_class
+    trees = [parser.default_parser.parse(buffer),
+             parser.default_parser.parse_with_comments(buffer).first,
+             parser.default_parser.tokenize(buffer).first]
+    trees.each do |tree|
+      strings = tree.children.first.children.map { |node| node.children.first }
+      expect(strings.map(&:encoding)).to eq([Encoding::UTF_8, Encoding::BINARY])
+      expect(strings.map(&:bytes)).to eq([[194, 171], [194, 171]])
+    end
+  end
+
   it 'maps byte offsets after two-, three- and four-byte characters to source columns' do
     buffer = described_class::SourceBuffer.new('test.rb')
     buffer.source = '"λ字🍎" # ' + ('x' * 256)
