@@ -276,8 +276,18 @@ module Opal
     # Any content in __END__ special construct
     attr_reader :eof_content
 
-    # Comments from the source code
-    attr_reader :comments
+    # Associating comments walks the AST. Most builds only need the
+    # leading magic comments, which are handled separately during parsing.
+    def comments
+      if @source_comments
+        first_node = @sexp.children.first
+        @comments = ::Parser::Source::Comment.associate_locations(
+          first_node.location ? first_node : nil, @source_comments
+        )
+        @source_comments = nil
+      end
+      @comments
+    end
 
     # Method calls made in this file
     attr_reader :method_calls
@@ -376,7 +386,7 @@ module Opal
 
       first_node = sexp.children.first if sexp.children.first.location
 
-      @comments = ::Parser::Source::Comment.associate_locations(first_node, comments)
+      @source_comments = comments
       @magic_comments = MagicComments.parse(first_node, comments)
       @eof_content = EofContent.new(tokens, @source).eof if tokens
     end

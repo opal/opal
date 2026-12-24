@@ -2,6 +2,27 @@ require 'lib/spec_helper'
 require 'support/match_helpers'
 
 RSpec.describe Opal::Compiler do
+  it 'reads magic comments without associating comments with every node' do
+    compiler = described_class.new("# backtick_javascript: true\n# documentation\ndef f; nil; end")
+    expect(::Parser::Source::Comment).not_to receive(:associate_locations)
+    compiler.compile
+    expect(compiler.magic_comments[:backtick_javascript]).to be(true)
+  end
+
+  it 'associates comments only once when inspected after compilation' do
+    source = "# documentation\ndef f; nil; end"
+    compiler = described_class.new(source)
+    compiler.compile
+    expect(::Parser::Source::Comment).to receive(:associate_locations).once.and_call_original
+    expect(compiler.comments.values.flatten.map(&:text)).to include('# documentation')
+    expect(compiler.comments).to equal(compiler.comments)
+  end
+
+  it 'includes associated documentation during method reflection' do
+    compiler = described_class.new("# documentation\ndef f; nil; end", parse_comments: true)
+    expect(compiler.compile).to include('$$comments: ["# documentation"]')
+  end
+
   it 'keeps loop state and recycled temporaries local to each scope' do
     compiler = described_class.new('')
     scope, other = Array.new(2) { Opal::Nodes::ScopeNode.new(Opal::AST::Node.new(:def), :stmt, compiler) }
