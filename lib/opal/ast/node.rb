@@ -62,6 +62,10 @@ module Opal
                  when :args
                    # A single destructured argument can contain duplicate names.
                    @children.size > 1 ? :multiple_args : :args
+                 when :restarg, :kwrestarg, :blockarg, :block_pass
+                   # Only anonymous parameters and bare & need forwarding.
+                   # An explicit block expression can still contain a forward.
+                   @children.first ? @type : :anonymous_forward
                  when :array
                    @children.size > 32 ? :large_array : :array
                  else

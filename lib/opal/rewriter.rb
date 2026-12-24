@@ -68,14 +68,14 @@ module Opal
     use_for Rewriters::ForRewriter, :for
     use_for Rewriters::Numblocks, :numblock
     use_for Rewriters::ForwardArgs, :forward_args, :forward_arg, :forwarded_args,
-            :forwarded_restarg, :forwarded_kwrestarg, :restarg, :kwrestarg, :blockarg, :block_pass
+            :forwarded_restarg, :forwarded_kwrestarg, :anonymous_forward
     use_for Rewriters::BlockToIter, :block
     use_for Rewriters::TargetedPatches, :assignment_return, :large_array
     use_for Rewriters::DotJsSyntax, :js_receiver
     use_for Rewriters::PatternMatching, :match_pattern, :match_pattern_p, :case_match
     use_for Rewriters::JsReservedWords, :lvar, :lvasgn, :ivar, :ivasgn,
             :arg, :optarg, :restarg, :blockarg, :shadowarg, :kwarg, :kwoptarg,
-            :kwrestarg, :forward_arg, :procarg0
+            :kwrestarg, :forward_arg, :procarg0, :anonymous_forward
     use_for Rewriters::LogicalOperatorAssignment, :or_asgn, :and_asgn
     use_for Rewriters::BinaryOperatorAssignment, :op_asgn
     use_for Rewriters::Hashes::KeyDuplicatesRewriter, :pair, :kwsplat
