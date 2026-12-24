@@ -2,6 +2,13 @@ require 'lib/spec_helper'
 require 'support/match_helpers'
 
 RSpec.describe Opal::Compiler do
+  it 'shares method locals across inline sequences and loop closures' do
+    source = 'def f; a = 1; b = (a = 2; a); c = (while a < 3; a += 1; end; a); [a, b, c]; end'
+    js = described_class.new(source).compile
+    expect(js).to include('var a = nil, b = nil, c = nil;', 'b = ((a = 2), a);')
+    expect(js).to include('c = (function() {', 'return a;})();', 'return [a, b, c];')
+  end
+
   it 'reads magic comments without associating comments with every node' do
     compiler = described_class.new("# backtick_javascript: true\n# documentation\ndef f; nil; end")
     expect(::Parser::Source::Comment).not_to receive(:associate_locations)

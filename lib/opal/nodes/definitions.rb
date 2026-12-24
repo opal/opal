@@ -52,7 +52,8 @@ module Opal
       end
     end
 
-    class BeginNode < ScopeNode
+    # A sequence shares its enclosing scope, even when it needs a JS closure.
+    class BeginNode < Base
       handle :begin
 
       def compile
@@ -91,7 +92,8 @@ module Opal
 
       def compile_children(children, level)
         children.each do |child|
-          line process(child, level), fragment(';', loc: false)
+          statement = process(child, level)
+          @fragments << fragment(compiler.space, loc: false) << statement << fragment(';', loc: false)
         end
       end
 
@@ -104,13 +106,14 @@ module Opal
       end
 
       def compile_inline_children(children, level)
-        processed_children = children.map do |child|
-          process(child, level)
-        end
+        emitted = false
+        children.each do |child|
+          expression = process(child, level)
+          next if expression.empty?
 
-        processed_children.reject(&:empty?).each_with_index do |child, idx|
-          push fragment(', ', loc: false) unless idx == 0
-          push child
+          @fragments << fragment(', ', loc: false) if emitted
+          @fragments << expression
+          emitted = true
         end
       end
     end
