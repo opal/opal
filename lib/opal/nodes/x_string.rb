@@ -39,22 +39,20 @@ module Opal
       def compile_javascript
         @should_add_semicolon = false
         unpacked_children = unpack_return(children)
-        stripped_children = XStringNode.strip_empty_children(unpacked_children)
-
-        if XStringNode.single_line?(stripped_children)
-          # If it's a single line we'll try to:
-          #
-          # - strip empty lines
-          # - remove a trailing `;`
-          # - detect an embedded `return`
-          # - prepend a `return` when needed
-          # - append a `;` when needed
-          # - warn the user not to use the semicolon in single-line x-strings
-          compile_single_line(stripped_children)
+        child = unpacked_children.first
+        if unpacked_children.size == 1 && child.type == :str && !child.meta[:multiline_xstr]
+          # A single literal needs its raw source for both return detection
+          # and emission. Preserve JS escapes instead of using the Ruby value.
+          value = child.loc.expression.source.rstrip
+          compile_single_line(value.empty? ? [] : [child], value)
         else
-          # Here we leave to the user the responsibility to add
-          # a return where it's due.
-          unpacked_children.each { |c| compile_child(c) }
+          stripped_children = XStringNode.strip_empty_children(unpacked_children)
+          if XStringNode.single_line?(stripped_children)
+            compile_single_line(stripped_children)
+          else
+            # Multiline JavaScript supplies its own return statements.
+            unpacked_children.each { |c| compile_child(c) }
+          end
         end
 
         wrap '(', ')' if recv?
@@ -104,7 +102,7 @@ module Opal
         end
       end
 
-      def compile_single_line(children)
+      def compile_single_line(children, literal = nil)
         has_embeded_return = false
 
         first_child  = children.shift
@@ -112,15 +110,15 @@ module Opal
 
         first_child ||= s(:nil)
 
-        if first_child.type == :str
-          first_value = first_child.loc.expression.source.strip
-          has_embeded_return = first_value =~ /^return\b/
+        if @returning && first_child.type == :str
+          first_value = literal || first_child.loc.expression.source
+          has_embeded_return = first_value.lstrip.match?(/^return\b/)
         end
 
         push('return ') if @returning && !has_embeded_return
 
         last_child = children.pop || first_child
-        last_value = extract_last_value(last_child) if last_child.type == :str
+        last_value = extract_last_value(last_child, literal) if last_child.type == :str
 
         unless single_child
           # assuming there's an interpolation somewhere (type != :str)
@@ -137,8 +135,8 @@ module Opal
       end
 
       # Will drop the trailing semicolon if all conditions are met
-      def extract_last_value(last_child)
-        last_value = last_child.loc.expression.source.rstrip
+      def extract_last_value(last_child, last_value)
+        last_value ||= last_child.loc.expression.source.rstrip
 
         scope.self if last_value.include? 'self'
 

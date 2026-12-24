@@ -455,6 +455,12 @@ RSpec.describe Opal::Compiler do
   describe 'x-strings' do
     let(:compiler_options) { {backtick_javascript: true} }
 
+    it 'keeps leading whitespace and handles blank or explicitly returning literals' do
+      expect_compiled('def a; `   return self   `; end').to include("\n       return self;\n")
+      expect_compiled('def b; `   `; end').to include('return nil')
+      expect_compiled('def c; `  self   `; end').to include("return   self;\n")
+    end
+
     describe "escapes" do
       it "compiles the exscapes directly as appearing in x-strings" do
         expect_compiled('`"hello\nworld"`').to include('"hello\nworld"')
