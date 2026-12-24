@@ -53,6 +53,43 @@ module Opal
       # other versions on their own translator until verified.
       if ::Prism::VERSION.start_with?('1.9.')
         class Translator < Compiler
+          # Ordinary methods start with the same empty forwarding state as
+          # their enclosing class. Reuse this visitor and Prism's interned
+          # names. Keep the builder's checks for numbered parameters,
+          # arbitrary singleton receivers and forwarding declarations.
+          def visit_def_node(node)
+            return super if node.equal_loc || (node.receiver && !node.receiver.is_a?(::Prism::SelfNode))
+            return super if node.name.match?(/\A_[1-9]\z/) || !forwarding.empty?
+            return super if node.parameters && !find_forwarding(node.parameters).empty?
+
+            receiver = visit(node.receiver)
+            parameters = visit(node.parameters) || []
+            opening = srange(node.lparen_loc)
+            closing = srange(node.rparen_loc)
+            expression = if opening
+                           opening.join(closing)
+                         elsif !parameters.empty?
+                           parameters.first.loc.expression.join(parameters.last.loc.expression)
+                         end
+            args = builder.n(:args, parameters, ::Parser::Source::Map::Collection.new(opening, closing, expression))
+            body = visit(node.body)
+            location = ::Parser::Source::Map::MethodDefinition.new(
+              srange(node.def_keyword_loc), srange(node.operator_loc), srange(node.name_loc),
+              srange(node.end_keyword_loc), nil, nil
+            )
+            if receiver
+              builder.n(:defs, [receiver, node.name, args, body], location)
+            else
+              builder.n(:def, [node.name, args, body], location)
+            end
+          end
+
+          def visit_required_parameter_node(node)
+            return super if node.name.match?(/\A_[1-9]\z/)
+
+            variable_read(:arg, node)
+          end
+
           # Prism exposes the delimiters directly. Keep the builder's
           # string validation and the regular heredoc translation.
           def visit_x_string_node(node)

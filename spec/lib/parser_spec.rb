@@ -3,6 +3,23 @@
 require 'lib/spec_helper'
 
 RSpec.describe Opal::Parser do
+  it 'retains method and argument ranges with and without parentheses' do
+    buffer = described_class::SourceBuffer.new('test.rb')
+    buffer.source = 'def self.λ(x, y = 2); x; end; def plain a, b; a; end; def empty; end'
+    singleton, plain, empty = Opal::Rewriter.disable do
+      described_class.default_parser.parse(buffer).children.first.children
+    end
+    expect(singleton.type).to eq(:defs)
+    expect(singleton.loc.name.source).to eq('λ')
+    expect(singleton.loc.operator.source).to eq('.')
+    expect(singleton.loc.expression.source).to eq('def self.λ(x, y = 2); x; end')
+    args = singleton.children[-2]
+    expect(args.loc.expression.source).to eq('(x, y = 2)')
+    expect(args.children.first.loc.name.source).to eq('x')
+    expect(plain.children[-2].loc.expression.source).to eq('a, b')
+    expect(empty.children[-2].loc.expression).to be_nil
+  end
+
   it 'retains delimiters and raw ranges of plain and interpolated x-strings' do
     buffer = described_class::SourceBuffer.new('test.rb')
     buffer.source = '`λ`; %x{call(#{x})}'
