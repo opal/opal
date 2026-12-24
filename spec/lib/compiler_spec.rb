@@ -2,6 +2,18 @@ require 'lib/spec_helper'
 require 'support/match_helpers'
 
 RSpec.describe Opal::Compiler do
+  it 'inherits active refinements in nested calls without leaking them out of the class' do
+    source = 'class C; before; using R; def f; a + b; end; end; after_call'
+    js = described_class.new(source, inline_operators: true).compile
+    expect(js).to include('self.$before()', 'self.$after_call()')
+    expect(js).to include("$refined_send([$refn$1], self, 'a', [])", "'+', [$refined_send([$refn$1], self, 'b', [])]")
+  end
+
+  it 'wraps each auto-awaited receiver and argument exactly once' do
+    js = described_class.new('fetch(task()).value', await: %i[fetch task]).compile
+    expect(js).to include('(await self.$fetch((await self.$task()))).$value()')
+  end
+
   it 'maps the safe navigation receiver temporary to the conditional call' do
     compiler = described_class.new('foo&.bar(1)')
     expect(compiler.compile).to include('? nil : $a.$bar(1)')

@@ -66,6 +66,9 @@ module Opal
       def in_scope
         indent do
           @parent = compiler.scope
+          # A nested scope inherits the refinements active at its definition.
+          # Only refined calls need the actual list of temporaries.
+          @inherited_refinements = @parent&.refinements?
           compiler.scope = self
           yield self
           compiler.scope = @parent
@@ -388,6 +391,10 @@ module Opal
         # IterNode of a special kind of Module.new {} is accepted...
         # though we don't check for it that thoroughly.
         [TopNode, ModuleNode, ClassNode, IterNode].include? self.class
+      end
+
+      def refinements?
+        @inherited_refinements || !@refinements_temp.nil?
       end
 
       def collect_refinements_temps(temps = [])

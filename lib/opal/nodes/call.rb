@@ -24,7 +24,7 @@ module Opal
 
       def initialize(*)
         super
-        @recvr, @meth, *@arguments = *@sexp
+        @recvr, @meth, *@arguments = @sexp.children
         last_arg = @arguments.last
         if last_arg && %i[iter block_pass].include?(last_arg.type)
           @iter = @arguments.pop
@@ -83,7 +83,7 @@ module Opal
       end
 
       def invoke_using_refinement?
-        !scope.scope.collect_refinements_temps.empty?
+        scope.refinements?
       end
 
       # Is it a conditional send, ie. `foo&.bar`?
@@ -92,12 +92,14 @@ module Opal
       end
 
       def default_compile
-        if auto_await?
+        await_call = auto_await?
+        if await_call
           push '(await '
           scope.await_encountered = true
         end
 
-        push_closure(Closure::SEND) if iter_has_break?
+        needs_closure = iter_has_break?
+        push_closure(Closure::SEND) if needs_closure
         if invoke_using_refinement?
           compile_using_refined_send
         elsif invoke_using_send?
@@ -105,11 +107,9 @@ module Opal
         else
           compile_simple_call_chain
         end
-        pop_closure if iter_has_break?
+        pop_closure if needs_closure
 
-        if auto_await?
-          push ')'
-        end
+        push ')' if await_call
       end
 
       # Compiles method call using `Opal.send`
@@ -189,7 +189,9 @@ module Opal
       def compile_simple_call_chain
         compile_receiver
         @fragments << dce_use(meth)
-        push method_jsid, '(', argument_fragments, ')'
+        @fragments << fragment(method_jsid) << fragment('(')
+        @fragments << argument_fragments unless arguments.empty?
+        @fragments << fragment(')')
       end
 
       def arguments
@@ -199,7 +201,6 @@ module Opal
       # Only multiple arguments need separators with an arglist location.
       def argument_fragments
         args = arguments
-        return [] if args.empty?
         return expr(args.first) if args.size == 1
 
         expr(arglist)
