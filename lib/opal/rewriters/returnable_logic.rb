@@ -26,7 +26,7 @@ module Opal
 
         # The if_test metadata signifies that we don't care about the return value except if it's
         # truthy or falsy. And those tests will be carried out by the respective $truthy helper calls.
-        test.meta[:if_test] = true if test
+        mark_test(test)
         super
       end
 
@@ -49,7 +49,8 @@ module Opal
         if node.meta[:if_test]
           # Let's forward the if_test to the lhs and rhs - since we don't care about the exact return
           # value of our or, we neither do care about a return value of our lhs or rhs.
-          lhs.meta[:if_test] = rhs.meta[:if_test] = true
+          mark_test(lhs)
+          mark_test(rhs)
           out = process(node.updated(:if, [lhs, s(:true), rhs]))
         else
           lhs_tmp = next_tmp
@@ -66,7 +67,8 @@ module Opal
         check_control_flow!(lhs)
 
         if node.meta[:if_test]
-          lhs.meta[:if_test] = rhs.meta[:if_test] = true
+          mark_test(lhs)
+          mark_test(rhs)
           out = process(node.updated(:if, [lhs, rhs, s(:false)]))
         else
           lhs_tmp = next_tmp
@@ -76,17 +78,18 @@ module Opal
         out
       end
 
-      # Parser sometimes generates parentheses as a begin node. If it's a single node begin value, then
-      # let's forward the if_test metadata.
-      def on_begin(node)
-        if node.meta[:if_test] && node.children.count == 1
-          node.children.first.meta[:if_test] = true
-        end
-        node.meta.delete(:if_test)
-        super
-      end
-
       private
+
+      # Only parentheses around a test propagate its truthiness context.
+      # Follow those directly so unrelated statement sequences need no pass.
+      def mark_test(node)
+        while node.type == :begin
+          return unless node.children.size == 1
+
+          node = node.children.first
+        end
+        node.meta[:if_test] = true
+      end
 
       def check_control_flow!(node)
         case node.type

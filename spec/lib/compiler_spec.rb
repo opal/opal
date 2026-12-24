@@ -82,6 +82,17 @@ RSpec.describe Opal::Compiler do
   end
 
   describe 'selective rewrite passes' do
+    it 'propagates truthiness through parentheses on both sides of a logical test' do
+      js = described_class.new('if (((a || b) && (c || d))); yes; end').compile
+      expect(js).to include('&&', '||', 'self.$yes()')
+      expect(js).not_to include('$ret_or_')
+    end
+
+    it 'keeps the value of a logical expression in a statement sequence' do
+      js = described_class.new('if (log; a || b); yes; end').compile
+      expect(js).to include('self.$log(), ', '$ret_or_1 = self.$a()')
+    end
+
     it 'keeps simple methods inline while initializing missing block arguments' do
       source = 'def f(x); x; end; def self.g(y); y; end; each { |z| z }'
       js = described_class.new(source).compile

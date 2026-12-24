@@ -79,7 +79,7 @@ module Opal
     use_for Rewriters::LogicalOperatorAssignment, :or_asgn, :and_asgn
     use_for Rewriters::BinaryOperatorAssignment, :op_asgn
     use_for Rewriters::Hashes::KeyDuplicatesRewriter, :pair, :kwsplat
-    use_for Rewriters::ReturnableLogic, :if, :case, :or, :and, :begin
+    use_for Rewriters::ReturnableLogic, :if, :case, :or, :and
     use_for Rewriters::DeduplicateArgName, :multiple_args, :mlhs
     use_for Rewriters::DumpArgs, :def, :defs, :iter
     use_for Rewriters::MlhsArgs, :mlhs
