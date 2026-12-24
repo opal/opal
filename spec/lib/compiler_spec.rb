@@ -2,6 +2,12 @@ require 'lib/spec_helper'
 require 'support/match_helpers'
 
 RSpec.describe Opal::Compiler do
+  it 'returns assigned values from writers and keeps comparisons as ordinary calls' do
+    js = described_class.new('a = foo.x = 2; b = obj[1] = 3; c = foo == bar').compile
+    expect(js).to include("'x=', $a), $a[$a.length - 1]", "'[]=', $a), $a[$a.length - 1]")
+    expect(js).to include("self.$foo()['$=='](self.$bar())")
+  end
+
   it 'shares method locals across inline sequences and loop closures' do
     source = 'def f; a = 1; b = (a = 2; a); c = (while a < 3; a += 1; end; a); [a, b, c]; end'
     js = described_class.new(source).compile

@@ -360,7 +360,7 @@ module Opal
       end
 
       def call_is_writer_that_needs_handling?
-        (expr? || recv?) && (meth.to_s =~ /^\w+=$/ || meth == :[]=)
+        (expr? || recv?) && (meth == :[]= || /^\w+=$/.match?(meth))
       end
 
       # Handle safe-operator calls: foo&.bar / foo&.bar ||= baz / ...
