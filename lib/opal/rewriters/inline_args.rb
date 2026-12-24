@@ -25,96 +25,94 @@ module Opal
     #   end
     #
     class InlineArgs < Base
+      def process(node)
+        return super unless @rewrite_mask && instance_of?(InlineArgs) && node.is_a?(AST::Node)
+        return super if node.rewrite_mask == -1
+        return node if (node.rewrite_mask & @rewrite_mask).zero?
+
+        visit(node)
+      end
+
       def on_def(node)
-        node = super(node)
-        mid, args, body = *node
-        return node if already_inline?(args, body)
-
-        body ||= s(:nil) # prevent returning initialization statement
-
-        initializer = Initializer.new(args, type: :def)
-        inline_args = args.updated(nil, initializer.inline)
-        body = prepend_to_body(body, initializer.initialization)
-
-        node.updated(nil, [mid, inline_args, body])
+        inline_arguments(super)
       end
 
       def on_defs(node)
-        node = super(node)
-        recv, mid, args, body = *node
-        return node if already_inline?(args, body)
-
-        body ||= s(:nil) # prevent returning initialization statement
-
-        initializer = Initializer.new(args, type: :defs)
-        inline_args = args.updated(nil, initializer.inline)
-        body = prepend_to_body(body, initializer.initialization)
-
-        node.updated(nil, [recv, mid, inline_args, body])
+        inline_arguments(super)
       end
 
       def on_iter(node)
-        node = super(node)
-        args, body = *node
-        return node if args.children.empty? && normalized_body?(body)
-
-        body ||= s(:nil) # prevent returning initialization statement
-
-        initializer = Initializer.new(args, type: :iter)
-        inline_args = args.updated(nil, initializer.inline)
-        body = prepend_to_body(body, initializer.initialization)
-
-        node.updated(nil, [inline_args, body])
+        inline_arguments(super)
       end
 
-      # Required positional method arguments are already inline. Blocks
-      # still need nil initialization for missing positional arguments.
-      def already_inline?(args, body)
-        normalized_body?(body) && args.children.all? { |arg| arg.type == :arg }
+      private
+
+      # Lower nested blocks in defaults and bodies before moving either.
+      def visit(node)
+        node = visit_marked_children(node)
+        case node.type
+        when :def, :defs, :iter then inline_arguments(node)
+        else node
+        end
       end
 
-      def normalized_body?(body)
-        body && body.type != :kwbegin && (body.type != :begin || body.children.size > 1)
+      # Methods and blocks all end in [args, body]. Build one statement
+      # list so we never wrap the initializers in a temporary :begin.
+      def inline_arguments(node)
+        args = node.children[-2]
+        body = node.children.last
+        if args.children.all? { |arg| arg.type == :arg }
+          # Blocks still initialize missing positional arguments to nil.
+          if node.type == :iter && !args.children.empty?
+            statements = args.children.map { |arg| arg.updated(:initialize_iter_arg) }
+          else
+            return node if body && body.type != :kwbegin && (body.type != :begin || body.children.size > 1)
+
+            statements = []
+          end
+        else
+          initializer = Initializer.new(args, type: node.type)
+          args = args.updated(nil, initializer.inline)
+          statements = initializer.initialization
+        end
+
+        if body && (body.type == :begin || body.type == :kwbegin)
+          statements.concat(body.children)
+        else
+          statements << (body || s(:nil)) # never return an initialization
+        end
+
+        children = node.children.dup
+        children[-2] = args
+        children[-1] = begin_with_stmts(statements)
+        node.updated(nil, children)
       end
-      private :already_inline?, :normalized_body?
 
       class Initializer < ::Opal::Rewriters::Base
         attr_reader :inline, :initialization
 
-        STEPS = %i[
+        def initialize(args, type:)
+          @inline = []
+          @initialization = []
+          @type = type
+
+          @args = Arguments.new(args.children)
           extract_blockarg
           initialize_shadowargs
           extract_args
-
           prepare_post_args
-          prepare_kwargs
+          keywords = @args.has_any_kwargs?
+          prepare_kwargs if keywords
 
           extract_optargs
           extract_restarg
           extract_post_args
 
+          return unless keywords
+
           extract_kwargs
           extract_kwoptargs
           extract_kwrestarg
-        ].freeze
-
-        def initialize(args, type:)
-          @args = Arguments.new(args.children)
-
-          @inline = []
-          @initialization = []
-
-          @type = type
-
-          STEPS.each do |step|
-            send(step)
-          end
-
-          if @initialization.any?
-            @initialization = s(:begin, *@initialization)
-          else
-            @initialization = nil
-          end
         end
 
         def extract_blockarg
@@ -151,8 +149,6 @@ module Opal
         end
 
         def prepare_kwargs
-          return unless @args.has_any_kwargs?
-
           if @args.can_inline_kwargs?
             @inline << s(:arg, :'$kwargs')
           else

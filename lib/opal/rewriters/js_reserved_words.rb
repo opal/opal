@@ -64,19 +64,7 @@ module Opal
           return on_argument(node)
         end
 
-        changed = nil
-        children = node.children
-        children.each_index do |index|
-          child = children[index]
-          next unless child.is_a?(AST::Node) && (child.rewrite_mask & @rewrite_mask) != 0
-
-          replacement = visit(child)
-          next if replacement.equal?(child)
-
-          changed ||= children.dup
-          changed[index] = replacement
-        end
-        changed ? node.updated(nil, changed) : node
+        visit_marked_children(node)
       end
       private :visit
 

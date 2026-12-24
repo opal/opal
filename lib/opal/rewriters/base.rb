@@ -77,6 +77,25 @@ module Opal
       end
       private :process_marked_children
 
+      # For passes with a dedicated visitor, descendants of a fully marked
+      # Opal tree need no further checks for extensions or foreign nodes.
+      def visit_marked_children(node)
+        children = node.children
+        changed = nil
+        children.each_index do |index|
+          child = children[index]
+          next unless child.is_a?(AST::Node) && (child.rewrite_mask & @rewrite_mask) != 0
+
+          replacement = visit(child)
+          next if replacement.equal?(child)
+
+          changed ||= children.dup
+          changed[index] = replacement
+        end
+        changed ? node.updated(nil, changed) : node
+      end
+      private :visit_marked_children
+
       def process_regular_node(node)
         return super unless @rewrite_mask && node.is_a?(AST::Node) && node.rewrite_mask != -1
 
