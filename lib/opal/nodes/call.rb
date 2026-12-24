@@ -122,7 +122,7 @@ module Opal
       def compile_using_send
         helper :send
 
-        push dce_use(meth)
+        @fragments << dce_use(meth)
 
         push '$send('
         compile_receiver
@@ -142,7 +142,7 @@ module Opal
       def compile_using_refined_send
         helper :refined_send
 
-        push dce_use(meth)
+        @fragments << dce_use(meth)
 
         push '$refined_send('
         compile_refinements
@@ -154,7 +154,7 @@ module Opal
       end
 
       def compile_receiver
-        push @conditional_recvr || recv(receiver_sexp)
+        @fragments << (@conditional_recvr || recv(receiver_sexp))
       end
 
       def compile_method_name
@@ -188,7 +188,7 @@ module Opal
 
       def compile_simple_call_chain
         compile_receiver
-        push dce_use(meth)
+        @fragments << dce_use(meth)
         push method_jsid, '(', argument_fragments, ')'
       end
 
@@ -371,7 +371,7 @@ module Opal
 
         # execute the sexp only if the receiver isn't nil
         push ", (#{receiver_temp} === nil || #{receiver_temp} == null) ? nil : "
-        @conditional_recvr = receiver_temp
+        @conditional_recvr = fragment(receiver_temp)
         yield
         wrap '(', ')'
       end

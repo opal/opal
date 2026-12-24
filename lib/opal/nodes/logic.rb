@@ -110,8 +110,7 @@ module Opal
       children :value
 
       def compile
-        push 'return '
-        push expr(value)
+        @fragments << fragment('return ') << expr(value)
       end
     end
 

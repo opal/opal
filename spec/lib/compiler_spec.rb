@@ -2,6 +2,14 @@ require 'lib/spec_helper'
 require 'support/match_helpers'
 
 RSpec.describe Opal::Compiler do
+  it 'maps the safe navigation receiver temporary to the conditional call' do
+    compiler = described_class.new('foo&.bar(1)')
+    expect(compiler.compile).to include('? nil : $a.$bar(1)')
+    receiver = compiler.fragments.reverse_each.find { |fragment| fragment.code == '$a' }
+    expect(receiver.sexp.type).to eq(:csend)
+    expect(receiver.sexp.loc.expression.source).to eq('foo&.bar(1)')
+  end
+
   it 'returns assigned values from writers and keeps comparisons as ordinary calls' do
     js = described_class.new('a = foo.x = 2; b = obj[1] = 3; c = foo == bar').compile
     expect(js).to include("'x=', $a), $a[$a.length - 1]", "'[]=', $a), $a[$a.length - 1]")

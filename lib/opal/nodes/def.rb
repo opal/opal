@@ -90,7 +90,7 @@ module Opal
 
       def wrap_with_postprocessor_directives
         unshift dce_def_begin(mid)
-        push dce_def_end(mid)
+        @fragments << dce_def_end(mid)
       end
 
       def comments_code

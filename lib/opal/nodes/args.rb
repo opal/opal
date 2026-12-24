@@ -28,7 +28,7 @@ module Opal
       def compile
         children.each_with_index do |arg, idx|
           push ', ' if idx != 0
-          push process(arg)
+          @fragments << process(arg)
         end
       end
     end

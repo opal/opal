@@ -10,7 +10,7 @@ module Opal
       children :const_scope, :name
 
       def compile
-        push dce_use(name, type: :const)
+        @fragments << dce_use(name, type: :const)
         if magical_data_const?
           push('$__END__')
         elsif const_scope&.type == :cbase

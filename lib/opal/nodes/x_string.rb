@@ -94,9 +94,9 @@ module Opal
         when :str
           value = child.meta[:multiline_xstr] ? child.children.first : child.loc.expression.source
           scope.self if value.include? 'self'
-          push Fragment.new(value, scope, child)
+          @fragments << Fragment.new(value, scope, child)
         when :begin, :gvar, :ivar, :nil
-          push expr(child)
+          @fragments << expr(child)
         else
           raise "Unsupported xstr part: #{child.type}"
         end
@@ -128,7 +128,7 @@ module Opal
         end
 
         if last_child.type == :str
-          push Fragment.new(last_value, scope, last_child)
+          @fragments << Fragment.new(last_value, scope, last_child)
         else
           compile_child(last_child)
         end
