@@ -53,6 +53,28 @@ module Opal
       # other versions on their own translator until verified.
       if ::Prism::VERSION.start_with?('1.9.')
         class Translator < Compiler
+          # Prism exposes the delimiters directly. Keep the builder's
+          # string validation and the regular heredoc translation.
+          def visit_x_string_node(node)
+            return super if node.heredoc?
+
+            content = node.content
+            parts = if content.empty?
+                      []
+                    elsif content.include?("\n")
+                      string_nodes_from_line_continuations(node.unescaped, content, node.content_loc.start_offset, node.opening)
+                    else
+                      [builder.string_internal([node.unescaped, srange(node.content_loc)])]
+                    end
+            x_string(node, parts)
+          end
+
+          def visit_interpolated_x_string_node(node)
+            return super if node.heredoc?
+
+            x_string(node, string_nodes_from_interpolation(node, node.opening))
+          end
+
           # Bare calls and explicit member reads need no argument list or
           # punctuation tokens. Leave unary operators, indexing, blocks,
           # assignments and implicit .() calls to Prism's full visitor.
@@ -96,6 +118,13 @@ module Opal
           end
 
           private
+
+          def x_string(node, parts)
+            location = ::Parser::Source::Map::Collection.new(
+              srange(node.opening_loc), srange(node.closing_loc), srange(node.location)
+            )
+            builder.n(:xstr, parts, location)
+          end
 
           def variable_read(type, node)
             location = ::Parser::Source::Map::Variable.new(srange(node.location))

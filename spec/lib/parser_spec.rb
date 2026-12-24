@@ -3,6 +3,17 @@
 require 'lib/spec_helper'
 
 RSpec.describe Opal::Parser do
+  it 'retains delimiters and raw ranges of plain and interpolated x-strings' do
+    buffer = described_class::SourceBuffer.new('test.rb')
+    buffer.source = '`λ`; %x{call(#{x})}'
+    plain, interpolated = described_class.default_parser.parse(buffer).children.first.children
+    expect(plain.loc.expression.source).to eq('`λ`')
+    expect(plain.children.first.loc.expression.source).to eq('λ')
+    expect(interpolated.loc.begin.source).to eq('%x{')
+    expect(interpolated.loc.end.source).to eq('}')
+    expect(interpolated.loc.expression.source).to eq('%x{call(#{x})}')
+  end
+
   it 'maps bare calls, member reads and safe navigation to their selectors' do
     buffer = described_class::SourceBuffer.new('test.rb')
     buffer.source = 'fetch.item&.size'
