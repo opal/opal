@@ -50,6 +50,29 @@ RSpec.describe Opal::Parser do
     expect(empty.children[-2].loc.expression).to be_nil
   end
 
+  it 'maps named parameters including their defaults and prefixes' do
+    buffer = described_class::SourceBuffer.new('test.rb')
+    buffer.source = 'def f(λ = g(1), *rest, &blk); end'
+    args = Opal::Rewriter.disable { described_class.default_parser.parse(buffer).children.first.children[1] }
+    expect(args.children.map(&:type)).to eq(%i[optarg restarg blockarg])
+    expect(args.children.map { |arg| arg.loc.name.source }).to eq(%w[λ rest blk])
+    expect(args.children.map { |arg| arg.loc.expression.source }).to eq(['λ = g(1)', '*rest', '&blk'])
+    expect(args.children.first.loc.operator.source).to eq('=')
+  end
+
+  it 'distinguishes a passed block from a literal block in call ranges' do
+    buffer = described_class::SourceBuffer.new('test.rb')
+    buffer.source = 'xs&.map(&:λ); xs.map { |x| x }; run 1, &blk'
+    passed, literal, bare = Opal::Rewriter.disable { described_class.default_parser.parse(buffer).children.first.children }
+    expect(passed.type).to eq(:csend)
+    expect(passed.children.last.type).to eq(:block_pass)
+    expect(passed.loc.expression.source).to eq('xs&.map(&:λ)')
+    expect(literal.type).to eq(:block)
+    expect(literal.children.first.loc.expression.source).to eq('xs.map')
+    expect(literal.loc.expression.source).to eq('xs.map { |x| x }')
+    expect(bare.loc.expression.source).to eq('run 1, &blk')
+  end
+
   it 'retains delimiters and raw ranges of plain and interpolated x-strings' do
     buffer = described_class::SourceBuffer.new('test.rb')
     buffer.source = "`λ`; %x{call(\#{x})}"

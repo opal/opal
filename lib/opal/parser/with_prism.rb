@@ -92,12 +92,7 @@ module Opal
             parameters = visit(node.parameters) || []
             opening = srange(node.lparen_loc)
             closing = srange(node.rparen_loc)
-            expression = if opening
-                           opening.join(closing)
-                         elsif !parameters.empty?
-                           parameters.first.loc.expression.join(parameters.last.loc.expression)
-                         end
-            args = builder.n(:args, parameters, ::Parser::Source::Map::Collection.new(opening, closing, expression))
+            args = arguments(parameters, opening, closing)
             body = visit(node.body)
             location = ::Parser::Source::Map::MethodDefinition.new(
               srange(node.def_keyword_loc), srange(node.operator_loc), srange(node.name_loc),
@@ -114,6 +109,25 @@ module Opal
             return super if node.name.match?(/\A_[1-9]\z/)
 
             variable_read(:arg, node)
+          end
+
+          def visit_optional_parameter_node(node)
+            return super if node.name.match?(/\A_[1-9]\z/)
+
+            variable_write(:optarg, node)
+          end
+
+          # Keep the parser's distinct representations for anonymous * and &.
+          def visit_rest_parameter_node(node)
+            return super unless node.name && !node.name.match?(/\A_[1-9]\z/)
+
+            prefixed_parameter(:restarg, node)
+          end
+
+          def visit_block_parameter_node(node)
+            return super unless node.name && !node.name.match?(/\A_[1-9]\z/)
+
+            prefixed_parameter(:blockarg, node)
           end
 
           # A single physical line needs no splitting or string composition.
@@ -160,19 +174,31 @@ module Opal
             builder.n(:xstr, string_nodes_from_interpolation(node, node.opening), string_map(node))
           end
 
-          # Append arguments directly to the send's children. Leave indexing,
-          # special operators, blocks and assignment rewrites to Prism.
+          def visit_block_argument_node(node)
+            operator = srange(node.operator_loc)
+            value = visit(node.expression)
+            expression = value ? operator.join(value.loc.expression) : operator
+            builder.n(:block_pass, [value], ::Parser::Source::Map::Operator.new(operator, expression))
+          end
+
+          # Append ordinary arguments directly to the send's children. Let
+          # Prism handle indexing and assignments.
           def visit_call_node(node)
-            return super if node.block || node.attribute_write? || !node.message_loc
+            return super if node.attribute_write? || !node.message_loc
             if node.receiver && !node.call_operator_loc
               return super unless node.arguments
               return super if %i[[] []= =~ ! -@].include?(node.name)
             end
-            return super if node.arguments && builder.class.emit_kwargs
+            block = node.block
+            return super if (node.arguments || block) && builder.class.emit_kwargs
 
             receiver = visit(node.receiver) if node.receiver
             children = [receiver, node.name]
             node.arguments&.arguments&.each { |argument| children << visit(argument) }
+            if block.is_a?(::Prism::BlockArgumentNode)
+              children << visit(block)
+              block = nil
+            end
 
             selector = srange(node.message_loc)
             opening = srange(node.opening_loc)
@@ -181,7 +207,8 @@ module Opal
             last = closing || (children.length > 2 ? children.last.loc.expression : selector)
             expression = first.equal?(last) ? first : first.join(last)
             location = ::Parser::Source::Map::Send.new(srange(node.call_operator_loc), selector, opening, closing, expression)
-            builder.n(node.safe_navigation? ? :csend : :send, children, location)
+            call = builder.n(node.safe_navigation? ? :csend : :send, children, location)
+            block ? literal_block(call, block) : call
           end
 
           # A constant path already supplies its interned name and both
@@ -230,6 +257,33 @@ module Opal
 
           private
 
+          def arguments(parameters, opening, closing)
+            expression = if opening
+                           opening.join(closing)
+                         elsif !parameters.empty?
+                           parameters.first.loc.expression.join(parameters.last.loc.expression)
+                         end
+            builder.n(:args, parameters, ::Parser::Source::Map::Collection.new(opening, closing, expression))
+          end
+
+          # Keep Prism's handling of implicit parameters, procarg0 and
+          # diagnostics for a forwarded block combined with a literal one.
+          def literal_block(call, block)
+            params = block.parameters
+            return visit_block(call, block) if params && (!params.is_a?(::Prism::BlockParametersNode) || builder.class.emit_procarg0)
+            return visit_block(call, block) if call.children.length > 2 && call.children.last.type == :forwarded_args
+
+            args = if params
+                     arguments(visit(params), srange(params.opening_loc), srange(params.closing_loc))
+                   else
+                     arguments([], nil, nil)
+                   end
+            closing = srange(block.closing_loc)
+            expression = call.loc.expression.join(closing)
+            location = ::Parser::Source::Map::Collection.new(srange(block.opening_loc), closing, expression)
+            builder.n(:block, [call, args, visit(block.body)], location)
+          end
+
           def keyword(type, node)
             builder.n(type, [], ::Parser::Source::Map.new(srange(node)))
           end
@@ -242,6 +296,11 @@ module Opal
 
           def variable_read(type, node)
             location = ::Parser::Source::Map::Variable.new(srange(node))
+            builder.n(type, [node.name], location)
+          end
+
+          def prefixed_parameter(type, node)
+            location = ::Parser::Source::Map::Variable.new(srange(node.name_loc), srange(node))
             builder.n(type, [node.name], location)
           end
 
