@@ -40,6 +40,46 @@ module Opal
         !(PROTO_SPECIAL_PROPS.match?(name) || PROTO_SPECIAL_METHODS.match?(name))
       end
 
+      # Most names are unchanged. Keep their ancestor arrays intact, even
+      # when the pass records the original names of method arguments.
+      def process(node)
+        return super unless @rewrite_mask && instance_of?(JsReservedWords) && node.is_a?(AST::Node)
+        return super if node.rewrite_mask == -1
+        return node if (node.rewrite_mask & @rewrite_mask).zero?
+
+        visit(node)
+      end
+
+      def visit(node)
+        # Use the normal handlers for names, including default expressions.
+        # All other nodes only pass changes up from their children.
+        case node.type
+        when :lvar then return on_lvar(node)
+        when :ivar then return on_ivar(node)
+        when :lvasgn then return on_lvasgn(node)
+        when :ivasgn then return on_ivasgn(node)
+        when :procarg0 then return on_procarg0(node)
+        when :restarg, :kwrestarg then return on_restarg(node)
+        when :arg, :optarg, :blockarg, :shadowarg, :kwarg, :kwoptarg, :forward_arg
+          return on_argument(node)
+        end
+
+        changed = nil
+        children = node.children
+        children.each_index do |index|
+          child = children[index]
+          next unless child.is_a?(AST::Node) && (child.rewrite_mask & @rewrite_mask) != 0
+
+          replacement = visit(child)
+          next if replacement.equal?(child)
+
+          changed ||= children.dup
+          changed[index] = replacement
+        end
+        changed ? node.updated(nil, changed) : node
+      end
+      private :visit
+
       def fix_var_name(name)
         self.class.valid_name?(name) ? name : "#{name}$".to_sym
       end

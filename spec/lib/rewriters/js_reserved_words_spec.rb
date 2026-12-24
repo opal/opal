@@ -4,6 +4,24 @@ require 'support/rewriters_helper'
 RSpec.describe Opal::Rewriters::JsReservedWords do
   include RewritersHelper
 
+  it 'copies only the paths to renamed locals and retains argument metadata' do
+    kept = s(:send, nil, :keep, s(:lvar, :item))
+    changed = s(:lvasgn, :result, s(:ivar, :@constructor))
+    args = s(:args, s(:arg, :item), s(:optarg, :var, s(:lvar, :int)))
+    tree = s(:def, :f, args, s(:begin, kept, changed, s(:lvar, :var)))
+    pass = described_class.new
+    pass.rewrite_mask = described_class.rewrite_mask
+    _, rewritten_args, body = pass.process(tree).children
+
+    expect(rewritten_args.children.first.meta[:arg_name]).to eq(:item)
+    expect(rewritten_args.children.last.meta[:arg_name]).to eq(:var)
+    expect(rewritten_args.children.last).to eq(s(:optarg, :'var$', s(:lvar, :'int$')))
+    expect(body.children.first).to equal(kept)
+    expect(body.children[1]).to eq(s(:lvasgn, :result, s(:ivar, :'@constructor$')))
+    expect(body.children.last).to eq(s(:lvar, :'var$'))
+    expect(tree.children.last.children[1]).to equal(changed)
+  end
+
   reserved_lvars = %i(
     do if in for let new try var case else enum eval false
     null this true void with break catch class const super
