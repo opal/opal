@@ -12,26 +12,10 @@ module Opal
       def compile
         compile_body_or_shortcut
 
-        blockopts = {}
-
-        blockopts["$$arity"] = arity if arity < 0
-
-        if compiler.arity_check?
-          blockopts["$$parameters"] = parameters_code
-        end
-
-        if compiler.parse_comments?
-          blockopts["$$comments"] = comments_code
-        end
-
-        if compiler.enable_source_location?
-          blockopts["$$source_location"] = source_location
-        end
-
-        if blockopts.keys == ["$$arity"]
+        if compiler.arity_check? || compiler.parse_comments? || compiler.enable_source_location?
+          compile_metadata
+        elsif arity < 0
           push ", #{arity}"
-        elsif !blockopts.empty?
-          push ', {', blockopts.map { |k, v| "#{k}: #{v}" }.join(', '), '}'
         end
 
         wrap_with_definition
@@ -41,19 +25,25 @@ module Opal
         scope.relative_access if @define_relative_access
       end
 
+      def compile_metadata
+        options = []
+        options << "$$arity: #{arity}" if arity < 0
+        options << "$$parameters: #{parameters_code}" if compiler.arity_check?
+        options << "$$comments: #{comments_code}" if compiler.parse_comments?
+        options << "$$source_location: #{source_location}" if compiler.enable_source_location?
+        push ', {', options.join(', '), '}'
+      end
+
       def compile_body
         inline_params = nil
-        scope_name = nil
 
         in_scope do
-          scope.mid = mid
-          scope.defs = true if @sexp.type == :defs
-
-          scope.identify!
-          scope_name = scope.identity
+          @mid = mid
+          @defs = true if @type == :defs
+          identify!
 
           # Setting a default block name (later can be overwritten by a blockarg)
-          scope.block_name = '$yield'
+          @block_name = '$yield'
 
           inline_params = process(inline_args)
 
@@ -66,30 +56,25 @@ module Opal
 
             compile_arity_check
 
-            unshift compiler.space, scope.to_vars
-
-            line stmt_code
+            @fragments.unshift(fragment(compiler.space), to_vars)
+            @fragments << fragment(compiler.space, loc: false) << stmt_code
           end
         end
 
-        unshift ') {'
-        unshift(inline_params)
-        unshift "function #{scope_name}("
-        if await_encountered
-          unshift "async "
-        end
-        line '}'
+        @fragments.unshift(fragment("function #{@identity}("), inline_params, fragment(') {'))
+        @fragments.unshift(fragment('async ')) if await_encountered
+        @fragments << fragment(compiler.space, loc: false) << fragment('}')
       end
 
       def wrap_with_definition
         helper :def
-        wrap "$def(#{scope.self}, '$#{mid}', ", ')'
-
-        unshift compiler.space unless expr?
+        @fragments.unshift fragment("$def(#{scope.self}, '$#{mid}', ")
+        @fragments.unshift fragment(compiler.space) unless expr?
+        @fragments << fragment(')')
       end
 
       def wrap_with_postprocessor_directives
-        unshift dce_def_begin(mid)
+        @fragments.unshift dce_def_begin(mid)
         @fragments << dce_def_end(mid)
       end
 

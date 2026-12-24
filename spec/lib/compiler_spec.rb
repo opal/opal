@@ -2,6 +2,20 @@ require 'lib/spec_helper'
 require 'support/match_helpers'
 
 RSpec.describe Opal::Compiler do
+  it 'selects shortcuts by body and keeps instance variable helpers specific to methods' do
+    source = 'def f; self; end; def g; @x; end; def x=(x); @x = x; end; def reset; @x = 4; end; foo { 4 }; bar { @x }'
+    js = described_class.new(source).compile
+    expect(js).to include("'$f', $return_self", %q{'$g', $return_ivar("x")}, %q{'$x=', $assign_ivar("x")})
+    expect(js).to include(%q{'$reset', $assign_ivar_val("x", 4)}, "'foo', [], $return_val(4)", "'bar', [], function")
+    expect(described_class.new(source, arity_check: true).compile).not_to include('$return_self', '$return_val', '$assign_ivar')
+  end
+
+  it 'preserves method metadata order when an optional argument requires negative arity' do
+    source = "# doc\ndef self.f(x=1); x; end"
+    compiler = described_class.new(source, arity_check: true, parse_comments: true, enable_source_location: true)
+    expect(compiler.compile).to include(%q!{$$arity: -1, $$parameters: [['opt', 'x']], $$comments: ["# doc"], $$source_location: ['(file)', 2]}!)
+  end
+
   it 'inherits active refinements in nested calls without leaking them out of the class' do
     source = 'class C; before; using R; def f; a + b; end; end; after_call'
     js = described_class.new(source, inline_operators: true).compile
