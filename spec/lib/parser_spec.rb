@@ -3,6 +3,18 @@
 require 'lib/spec_helper'
 
 RSpec.describe Opal::Parser do
+  it 'maps keyword expressions in single-statement methods after ASCII and multibyte text' do
+    %w[a λ].each do |name|
+      buffer = described_class::SourceBuffer.new('test.rb')
+      buffer.source = "def #{name}; [self, true, false, nil]; end"
+      body = described_class.default_parser.parse(buffer).children.first.children.last
+      expect(body.type).to eq(:array)
+      expect(body.children.map(&:type)).to eq(%i[self true false nil])
+      expect(body.children.map { |child| child.loc.expression.source }).to eq(%w[self true false nil])
+      expect(body.children.map(&:column)).to eq([8, 14, 20, 27])
+    end
+  end
+
   it 'maps escaped strings and distinguishes sequences from parentheses in interpolations' do
     buffer = described_class::SourceBuffer.new('test.rb')
     buffer.source = %(["λ\\n", "a\#{1; 2}\#{(x)}\#{}z"])

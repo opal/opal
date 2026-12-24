@@ -53,6 +53,32 @@ module Opal
       # other versions on their own translator until verified.
       if ::Prism::VERSION.start_with?('1.9.')
         class Translator < Compiler
+          # A single statement has no surrounding :begin or collection map.
+          def visit_statements_node(node)
+            node.body.length == 1 ? visit(node.body.first) : super
+          end
+
+          # Both Prism nodes and locations expose byte offsets. Pass whole
+          # nodes to srange when possible to keep their locations unallocated.
+          def visit_self_node(node)
+            keyword(:self, node)
+          end
+
+          def visit_nil_node(node)
+            keyword(:nil, node)
+          end
+
+          # The parser AST represents literal keywords with symbol tags.
+          # rubocop:disable Lint/BooleanSymbol
+          def visit_true_node(node)
+            keyword(:true, node)
+          end
+
+          def visit_false_node(node)
+            keyword(:false, node)
+          end
+          # rubocop:enable Lint/BooleanSymbol
+
           # Ordinary methods start with the same empty forwarding state as
           # their enclosing class. Reuse this visitor and Prism's interned
           # names. Keep the builder's checks for numbered parameters,
@@ -187,14 +213,18 @@ module Opal
 
           private
 
+          def keyword(type, node)
+            builder.n(type, [], ::Parser::Source::Map.new(srange(node)))
+          end
+
           def string_map(node)
             ::Parser::Source::Map::Collection.new(
-              srange(node.opening_loc), srange(node.closing_loc), srange(node.location)
+              srange(node.opening_loc), srange(node.closing_loc), srange(node)
             )
           end
 
           def variable_read(type, node)
-            location = ::Parser::Source::Map::Variable.new(srange(node.location))
+            location = ::Parser::Source::Map::Variable.new(srange(node))
             builder.n(type, [node.name], location)
           end
 
@@ -231,8 +261,23 @@ module Opal
           end
         end
 
+        # With one byte per character, offsets need no conversion. Avoid
+        # calling Prism's identity proc twice for every token and expression.
+        class SingleByteTranslator < Translator
+          private
+
+          def srange(location)
+            ::Parser::Source::Range.new(source_buffer, location.start_offset, location.end_offset) if location
+          end
+
+          def srange_offsets(start_offset, end_offset)
+            ::Parser::Source::Range.new(source_buffer, start_offset, end_offset)
+          end
+        end
+
         def build_ast(program, offset_cache)
-          program.accept(Translator.new(self, offset_cache))
+          translator = source_buffer.source.ascii_only? ? SingleByteTranslator : Translator
+          program.accept(translator.new(self, offset_cache))
         end
       end
 
