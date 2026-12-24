@@ -3,6 +3,24 @@
 require 'lib/spec_helper'
 
 RSpec.describe Opal::Parser do
+  it 'maps escaped strings and distinguishes sequences from parentheses in interpolations' do
+    buffer = described_class::SourceBuffer.new('test.rb')
+    buffer.source = %(["λ\\n", "a\#{1; 2}\#{(x)}\#{}z"])
+    literal, string = Opal::Rewriter.disable do
+      described_class.default_parser.parse(buffer).children.first.children
+    end
+    expect(literal.children).to eq(["λ\n"])
+    expect(literal.loc.expression.source).to eq('"λ\n"')
+    prefix, sequence, grouped, empty, suffix = string.children
+    expect(prefix.loc.begin).to be_nil
+    expect(suffix.loc.expression.source).to eq('z')
+    expect(sequence.children.map(&:type)).to eq(%i[int int])
+    expect(sequence.loc.begin.source).to eq('#{')
+    expect(sequence.loc.end.source).to eq('}')
+    expect(grouped.children.first.loc.expression.source).to eq('(x)')
+    expect(empty.children).to be_empty
+  end
+
   it 'retains method and argument ranges with and without parentheses' do
     buffer = described_class::SourceBuffer.new('test.rb')
     buffer.source = 'def self.λ(x, y = 2); x; end; def plain a, b; a; end; def empty; end'
@@ -22,13 +40,13 @@ RSpec.describe Opal::Parser do
 
   it 'retains delimiters and raw ranges of plain and interpolated x-strings' do
     buffer = described_class::SourceBuffer.new('test.rb')
-    buffer.source = '`λ`; %x{call(#{x})}'
+    buffer.source = "`λ`; %x{call(\#{x})}"
     plain, interpolated = described_class.default_parser.parse(buffer).children.first.children
     expect(plain.loc.expression.source).to eq('`λ`')
     expect(plain.children.first.loc.expression.source).to eq('λ')
     expect(interpolated.loc.begin.source).to eq('%x{')
     expect(interpolated.loc.end.source).to eq('}')
-    expect(interpolated.loc.expression.source).to eq('%x{call(#{x})}')
+    expect(interpolated.loc.expression.source).to eq("%x{call(\#{x})}")
   end
 
   it 'maps bare calls, member reads and safe navigation to their selectors' do

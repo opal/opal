@@ -90,8 +90,30 @@ module Opal
             variable_read(:arg, node)
           end
 
-          # Prism exposes the delimiters directly. Keep the builder's
-          # string validation and the regular heredoc translation.
+          # A single physical line needs no splitting or string composition.
+          # This includes the unquoted pieces on either side of #{...}.
+          def visit_string_node(node)
+            case node.opening
+            when nil, "'", '"'
+              return super if node.content.include?("\n")
+
+              builder.n(:str, [node.unescaped], string_map(node))
+            else
+              super
+            end
+          end
+
+          def visit_embedded_statements_node(node)
+            body = visit(node.statements)
+            # Only unwrap a sequence synthesized by compstmt. Parentheses
+            # have their own delimiters and must stay inside the interpolation.
+            if body && (body.type == :mlhs || (body.type == :begin && !body.loc.begin && !body.loc.end))
+              builder.n(body.type, body.children, string_map(node))
+            else
+              builder.n(:begin, body ? [body] : [], string_map(node))
+            end
+          end
+
           def visit_x_string_node(node)
             return super if node.heredoc?
 
@@ -103,13 +125,13 @@ module Opal
                     else
                       [builder.string_internal([node.unescaped, srange(node.content_loc)])]
                     end
-            x_string(node, parts)
+            builder.n(:xstr, parts, string_map(node))
           end
 
           def visit_interpolated_x_string_node(node)
             return super if node.heredoc?
 
-            x_string(node, string_nodes_from_interpolation(node, node.opening))
+            builder.n(:xstr, string_nodes_from_interpolation(node, node.opening), string_map(node))
           end
 
           # Append arguments directly to the send's children. Leave indexing,
@@ -165,11 +187,10 @@ module Opal
 
           private
 
-          def x_string(node, parts)
-            location = ::Parser::Source::Map::Collection.new(
+          def string_map(node)
+            ::Parser::Source::Map::Collection.new(
               srange(node.opening_loc), srange(node.closing_loc), srange(node.location)
             )
-            builder.n(:xstr, parts, location)
           end
 
           def variable_read(type, node)
