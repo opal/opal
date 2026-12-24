@@ -28,8 +28,9 @@ module Opal
       def self.expand_lines(child)
         range = child.loc.expression
         start = range.begin_pos
-        child.children.first.each_line("\n").map do |line|
-          finish = start + line.length
+        raw_lines = child.meta[:multiline_xstr].lines("\n")
+        child.children.first.each_line("\n").with_index.map do |line, index|
+          finish = start + raw_lines[index].length
           location = ::Parser::Source::Range.new(range.source_buffer, start, finish)
           start = finish
           AST::Node.new(:str, [line], ::Parser::Source::Map::Collection.new(nil, nil, location))
@@ -92,7 +93,7 @@ module Opal
       def compile_child(child)
         case child.type
         when :str
-          value = child.meta[:multiline_xstr] ? child.children.first : child.loc.expression.source
+          value = child.meta[:multiline_xstr] || child.loc.expression.source
           scope.self if value.include? 'self'
           @fragments << Fragment.new(value, scope, child)
         when :begin, :gvar, :ivar, :nil

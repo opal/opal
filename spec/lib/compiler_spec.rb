@@ -176,6 +176,18 @@ RSpec.describe Opal::Compiler do
       source = "# backtick_javascript: false\n%x{foo\nbar\nbaz\n}"
       expect_compiled(source).to include('$dstr("foo\n","bar\n","baz\n")')
     end
+
+    it 'keeps JavaScript escapes while mapping decoded shell parts to their original lines' do
+      literal = "%x{echo π\\tfoo\nbar\\x21\nbaz\n}"
+      expect_compiled("# backtick_javascript: true\n#{literal}").to include("echo π\\tfoo\nbar\\x21\nbaz\n")
+
+      shell = described_class.new("# backtick_javascript: false\n#{literal}")
+      js = shell.compile
+      expect(js).to include('$dstr("echo π\tfoo\n","bar!\n","baz\n")')
+      index = js.lines.index { |line| line.include?('bar!') }
+      positions = shell.source_map.absolute_mappings[index].map { |mapping| mapping[2, 2] }
+      expect(positions).to include([2, 0], [3, 0])
+    end
   end
 
   describe 'regexp' do
