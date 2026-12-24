@@ -574,16 +574,50 @@ module Opal
       @scope.in_while?
     end
 
-    # Process the given sexp by creating a node instance, based on its type,
-    # and compiling it to fragments.
+    # Stateless expressions can emit their fragments without allocating a
+    # handler instance and a push argument array. Only shortcut the built-in
+    # handler: extensions can replace any entry, including a literal.
     def process(sexp, level = :expr)
       return fragment('', scope) if sexp.nil?
 
-      if handler = handlers[sexp.type]
-        return handler.new(sexp, level, self).compile_to_fragments
-      else
-        error "Unsupported sexp: #{sexp.type}"
+      type = sexp.type
+      handler = handlers[type]
+      case type
+      when :lvar
+        return [Fragment.new(sexp.children.first, @scope, sexp)] if handler == Nodes::LocalVariableNode && !irb?
+      when :self
+        return [Fragment.new(@scope.self, @scope, sexp)] if handler == Nodes::SelfNode
+      when :arg
+        return [Fragment.new(@scope.add_arg(sexp.children.first), @scope, sexp)] if handler == Nodes::Args::ArgNode
+      when :true, :false, :nil # rubocop:disable Lint/BooleanSymbol
+        return [Fragment.new(type, @scope, sexp)] if handler == Nodes::ValueNode
+      when :int, :float
+        # Numeric receivers need parentheses, each with its own source map.
+        return [Fragment.new(sexp.children.first, @scope, sexp)] if handler == Nodes::NumericNode && level != :recv
+      when :sym
+        return [Fragment.new(sexp.children.first.to_s.inspect, @scope, sexp)] if handler == Nodes::SymbolNode
+      when :js_tmp
+        return [Fragment.new(sexp.children.first, @scope, sexp)] if handler == Nodes::JSTempNode
+      when :js_return
+        return [Fragment.new('return ', @scope, sexp), process(sexp.children.first)] if handler == Nodes::JSReturnNode
+      when :args
+        if handler == Nodes::ArgsNode
+          parts = []
+          sexp.children.each do |arg|
+            parts << Fragment.new(', ', @scope, sexp) unless parts.empty?
+            parts << process(arg)
+          end
+          return parts
+        end
+      when :begin
+        if handler == Nodes::BeginNode && level != :stmt && sexp.children.size == 1
+          child = sexp.children.first
+          return process(child, level) unless Nodes::BeginNode::COMPLEX_CHILDREN.include?(child.type)
+        end
       end
+
+      error "Unsupported sexp: #{type}" unless handler
+      handler.new(sexp, level, self).compile_to_fragments
     end
 
     def handlers

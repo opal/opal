@@ -2,6 +2,34 @@ require 'lib/spec_helper'
 require 'support/match_helpers'
 
 RSpec.describe Opal::Compiler do
+  it 'maps inline parameters, returns and numeric receivers to the method scope' do
+    compiler = described_class.new('def f(x,y); [x, y, self, (3).foo]; end')
+    expect(compiler.compile).to include('function $$f(x, y)', 'var self = this;', 'return [x, y, self, (3).$foo()]')
+    mapped = compiler.fragments.grep(Opal::Fragment).select do |part|
+      part.scope&.type == :def && part.sexp && %i[arg args js_return lvar self int].include?(part.sexp.type)
+    end
+    expect(mapped.map { |part| [part.code, part.column] }).to eq(
+      [['x', 6], [', ', 5], ['y', 8], ['return ', 12], ['x', 13], ['y', 16],
+       ['self', 19], ['(', 26], ['3', 26], [')', 26]]
+    )
+  end
+
+  it 'uses the registered handler even for a single literal inside parentheses' do
+    custom = Class.new(Opal::Nodes::NumericNode) do
+      def compile
+        push 'custom_number'
+      end
+    end
+    compiler = described_class.new('puts((42))')
+    allow(compiler).to receive(:handlers).and_return(compiler.handlers.merge(int: custom))
+    expect(compiler.compile).to include('self.$puts(custom_number)')
+  end
+
+  it 'reads a top-level local from the IRB environment' do
+    js = described_class.new('x = 1; puts x', irb: true).compile
+    expect(js).to include('self.$puts((($a = Opal.irb_vars.x) == null ? nil : $a))')
+  end
+
   it 'selects shortcuts by body and keeps instance variable helpers specific to methods' do
     source = 'def f; self; end; def g; @x; end; def x=(x); @x = x; end; def reset; @x = 4; end; foo { 4 }; bar { @x }'
     js = described_class.new(source).compile
