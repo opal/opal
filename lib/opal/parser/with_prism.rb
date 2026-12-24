@@ -211,6 +211,23 @@ module Opal
             variable_read(:cvar, node)
           end
 
+          # A plain write already has a name and a value. Build the final
+          # node once, without an intermediate read and assignment target.
+          def visit_local_variable_write_node(node)
+            return super if node.name.match?(/\A_[1-9]\z/)
+
+            parser.static_env.declare(node.name)
+            variable_write(:lvasgn, node)
+          end
+
+          def visit_instance_variable_write_node(node)
+            variable_write(:ivasgn, node)
+          end
+
+          def visit_class_variable_write_node(node)
+            variable_write(:cvasgn, node)
+          end
+
           private
 
           def keyword(type, node)
@@ -226,6 +243,14 @@ module Opal
           def variable_read(type, node)
             location = ::Parser::Source::Map::Variable.new(srange(node))
             builder.n(type, [node.name], location)
+          end
+
+          def variable_write(type, node)
+            name = srange(node.name_loc)
+            value = visit(node.value)
+            expression = name.join(value.loc.expression)
+            location = ::Parser::Source::Map::Variable.new(name, expression)
+            builder.n(type, [node.name, value], location.with_operator(srange(node.operator_loc)))
           end
 
           # Prism constructs the base visitor explicitly for nested scopes.

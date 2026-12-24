@@ -109,6 +109,21 @@ RSpec.describe Opal::Parser do
     expect(root.loc.expression.column).to eq(14)
   end
 
+  it 'maps chained variable writes and preserves local reads on the right' do
+    buffer = described_class::SourceBuffer.new('test.rb')
+    buffer.source = 'λ = @one = @@two = λ'
+    local = Opal::Rewriter.disable { described_class.default_parser.parse(buffer).children.first }
+    instance = local.children.last
+    klass = instance.children.last
+    writes = [local, instance, klass]
+    expect(writes.map(&:type)).to eq(%i[lvasgn ivasgn cvasgn])
+    expect(writes.map { |write| write.loc.name.source }).to eq(%w[λ @one @@two])
+    expect(writes.map { |write| write.loc.operator.column }).to eq([2, 9, 17])
+    expect(instance.loc.expression.source).to eq('@one = @@two = λ')
+    expect(klass.children.last.type).to eq(:lvar)
+    expect(klass.children.last.children).to eq([:λ])
+  end
+
   it 'retains variable names and their ranges inside a nested scope' do
     buffer = described_class::SourceBuffer.new('test.rb')
     buffer.source = 'def f(x); [x, @字, @@items]; end'
