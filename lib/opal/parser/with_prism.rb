@@ -75,19 +75,28 @@ module Opal
             x_string(node, string_nodes_from_interpolation(node, node.opening))
           end
 
-          # Bare calls and explicit member reads need no argument list or
-          # punctuation tokens. Leave unary operators, indexing, blocks,
-          # assignments and implicit .() calls to Prism's full visitor.
+          # Append arguments directly to the send's children. Leave indexing,
+          # special operators, blocks and assignment rewrites to Prism.
           def visit_call_node(node)
-            return super if node.arguments || node.block || node.opening_loc || node.attribute_write?
-            return super if node.receiver && !node.call_operator_loc
-            return super unless node.message_loc
+            return super if node.block || node.attribute_write? || !node.message_loc
+            if node.receiver && !node.call_operator_loc
+              return super unless node.arguments
+              return super if %i[[] []= =~ ! -@].include?(node.name)
+            end
+            return super if node.arguments && builder.class.emit_kwargs
 
             receiver = visit(node.receiver) if node.receiver
+            children = [receiver, node.name]
+            node.arguments&.arguments&.each { |argument| children << visit(argument) }
+
             selector = srange(node.message_loc)
-            expression = receiver ? receiver.loc.expression.join(selector) : selector
-            location = ::Parser::Source::Map::Send.new(srange(node.call_operator_loc), selector, nil, nil, expression)
-            builder.n(node.safe_navigation? ? :csend : :send, [receiver, node.name], location)
+            opening = srange(node.opening_loc)
+            closing = srange(node.closing_loc)
+            first = receiver ? receiver.loc.expression : selector
+            last = closing || (children.length > 2 ? children.last.loc.expression : selector)
+            expression = first.equal?(last) ? first : first.join(last)
+            location = ::Parser::Source::Map::Send.new(srange(node.call_operator_loc), selector, opening, closing, expression)
+            builder.n(node.safe_navigation? ? :csend : :send, children, location)
           end
 
           # A constant path already supplies its interned name and both

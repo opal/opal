@@ -27,6 +27,25 @@ RSpec.describe Opal::Parser do
     expect(call.loc.expression.source).to eq(buffer.source)
   end
 
+  it 'maps argument lists, unparenthesized calls and binary operators' do
+    buffer = described_class::SourceBuffer.new('test.rb')
+    buffer.source = 'log fetch()&.store("λ", 1 + 2), key: 3'
+    call = described_class.default_parser.parse(buffer).children.first
+    _, name, member, keywords = call.children
+    expect(name).to eq(:log)
+    expect(call.loc.begin).to be_nil
+    expect(call.loc.expression.source).to eq(buffer.source)
+    expect(keywords.type).to eq(:hash)
+    expect(member.type).to eq(:csend)
+    expect(member.loc.expression.source).to eq('fetch()&.store("λ", 1 + 2)')
+    expect(member.loc.dot.source).to eq('&.')
+    expect(member.loc.begin.source).to eq('(')
+    expect(member.loc.end.source).to eq(')')
+    expect(member.children.first.loc.expression.source).to eq('fetch()')
+    expect(member.children.last.loc.selector.source).to eq('+')
+    expect(member.children.last.loc.expression.source).to eq('1 + 2')
+  end
+
   it 'preserves root and nested constant ranges in reads and assignments' do
     buffer = described_class::SourceBuffer.new('test.rb')
     buffer.source = '"λ"; ::A::B = ::C::D'
