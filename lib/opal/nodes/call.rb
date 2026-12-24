@@ -32,7 +32,7 @@ module Opal
       end
 
       def arglist
-        @arglist ||= s(:arglist, *@arguments)
+        @arglist ||= AST::Node.new(:arglist, @arguments, location: @sexp.loc)
       end
 
       def compile
@@ -199,11 +199,17 @@ module Opal
       end
 
       # Only multiple arguments need separators with an arglist location.
+      # The caller has already checked for splats.
       def argument_fragments
         args = arguments
         return expr(args.first) if args.size == 1
 
-        expr(arglist)
+        parts = []
+        args.each do |arg|
+          parts << Fragment.new(', ', scope, arglist) unless parts.empty?
+          parts << expr(arg)
+        end
+        parts
       end
 
       def splat?
@@ -281,13 +287,9 @@ module Opal
           elsif compiler.inline_operators?
             compiler.record_method_call operator
             helper :"rb_#{name}"
-            lhs, rhs = expr(recvr), expr(arglist)
-
-            push fragment("$rb_#{name}(")
-            push lhs
-            push fragment(', ')
-            push rhs
-            push fragment(')')
+            lhs = expr(recvr)
+            rhs = arguments.size == 1 ? expr(arguments.first) : expr(arglist)
+            @fragments << fragment("$rb_#{name}(") << lhs << fragment(', ') << rhs << fragment(')')
           else
             compile_default.call
           end
@@ -300,8 +302,8 @@ module Opal
 
       # Refinements support
       add_special :using do |compile_default|
-        if scope.accepts_using? && arglist.children.count == 1
-          using_refinement(arglist.children.first)
+        if scope.accepts_using? && arguments.size == 1
+          using_refinement(arguments.first)
         else
           compile_default.call
         end

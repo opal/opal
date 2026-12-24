@@ -12,14 +12,14 @@ module Opal
         # Catch the return throw coming from eval
         thrower(:eval_return)
 
-        next compile_default.call if arglist.children.length != 1 || ![s(:self), nil].include?(recvr)
+        next compile_default.call if arguments.length != 1 || (recvr && recvr.type != :self)
 
         helper :compile
 
         scope.nesting
         temp = scope.new_temp
         scope_variables = scope.scope_locals.map(&:to_s).inspect
-        push "(#{temp} = ", expr(arglist)
+        push "(#{temp} = ", expr(arguments.first)
         push ", typeof Opal.compile === 'function' ? eval($compile(#{temp}"
         push ', {scope_variables: ', scope_variables
         push ", arity_check: #{compiler.arity_check?}, file: '(eval)', eval: true})) : "

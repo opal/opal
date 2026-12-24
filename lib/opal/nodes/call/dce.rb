@@ -17,8 +17,8 @@ module Opal
       end
 
       def dce_symbol_arguments_matcher
-        if arglist.children.all? { |c| c.type == :sym }
-          methods = arglist.children.map { |c| c.children[0] }
+        if arguments.all? { |c| c.type == :sym }
+          methods = arguments.map { |c| c.children[0] }
           methods = yield(methods) if block_given?
           matcher = dce_matcher(methods)
 
@@ -57,10 +57,9 @@ module Opal
       end
 
       add_special :alias_method do |default|
-        if arglist.children.all? { |c| c.type == :sym } &&
-           arglist.children.length == 2
+        if arguments.length == 2 && arguments.all? { |c| c.type == :sym }
 
-          new_func, old_func = arglist.children.map { |c| c.children[0] }
+          new_func, old_func = arguments.map { |c| c.children[0] }
 
           placeholder = new_func.to_s.to_json unless stmt?
 
@@ -94,7 +93,7 @@ module Opal
       end
 
       add_special :autoload do |default|
-        dce_make_constant_definition(default, arglist.children.first, :sym, 0)
+        dce_make_constant_definition(default, arguments.first, :sym, 0)
       end
     end
   end

@@ -28,6 +28,21 @@ RSpec.describe Opal::Compiler do
     expect(js).to include('(await self.$fetch((await self.$task()))).$value()')
   end
 
+  it 'maps separators to the enclosing argument list and inline operators to the selector' do
+    compiler = described_class.new('f(1, g(2, 3), 4 + 5)', inline_operators: true)
+    expect(compiler.compile).to include('self.$f(1, self.$g(2, 3), $rb_plus(4, 5))')
+    commas = compiler.fragments.select { |fragment| fragment.code == ', ' && fragment.line }
+    expect(commas.map { |comma| [comma.sexp.type, comma.column] }).to eq(
+      [[:arglist, 0], [:arglist, 5], [:arglist, 0], [:send, 16]]
+    )
+  end
+
+  it 'keeps splats in the right order alongside fixed arguments and inline operators' do
+    js = described_class.new('h(1, *xs, 2); x.+(*ys)', inline_operators: true).compile
+    expect(js).to include("$send(self, 'h', [1].concat($to_a(self.$xs())).concat([2]))")
+    expect(js).to include('$rb_plus(self.$x(), $to_a(self.$ys()))')
+  end
+
   it 'maps the safe navigation receiver temporary to the conditional call' do
     compiler = described_class.new('foo&.bar(1)')
     expect(compiler.compile).to include('? nil : $a.$bar(1)')

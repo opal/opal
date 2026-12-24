@@ -7,7 +7,7 @@ module Opal
   module Nodes
     class CallNode
       add_special :require do |compile_default|
-        str = DependencyResolver.new(compiler, arglist.children[0]).resolve
+        str = DependencyResolver.new(compiler, arguments.first).resolve
         compiler.track_require str unless str.nil?
         compile_default.call
       end
@@ -27,25 +27,25 @@ module Opal
       add_special :load do |compile_default|
         next compile_default.call unless kernel_receiver?
 
-        str = DependencyResolver.new(compiler, arglist.children[0], :ignore).resolve
+        str = DependencyResolver.new(compiler, arguments.first, :ignore).resolve
         compiler.track_require str unless str.nil?
         compile_default.call
       end
 
       add_special :require_relative do
-        arg = arglist.children[0]
+        arg = arguments.first
         file = compiler.file
         if arg.type == :str
           dir = File.dirname(file)
           compiler.track_require Pathname(dir).join(arg.children[0]).cleanpath.to_s
         end
         push fragment("#{scope.self}.$require(#{file.inspect}+ '/../' + ")
-        push process(arglist)
+        push(arguments.size == 1 ? process(arg) : process(arglist))
         push fragment(')')
       end
 
       add_special :autoload do |compile_default|
-        args = arglist.children
+        args = arguments
         if args.length == 2 && args[0].type == :sym
           str = DependencyResolver.new(compiler, args[1], :ignore).resolve
           if str.nil?
