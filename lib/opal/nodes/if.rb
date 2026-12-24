@@ -13,9 +13,9 @@ module Opal
 
       def compile
         if should_compile_as_simple_expression?
-          if true_body == s(:true)
+          if true_body&.type == :true
             compile_with_binary_or
-          elsif false_body == s(:false)
+          elsif false_body&.type == :false
             compile_with_binary_and
           else
             compile_with_ternary
@@ -265,7 +265,14 @@ module Opal
 
         return true if sexp.meta[:switch_child]
 
-        test_match = switch_test.match(test) || switch_test_continued.match(test)
+        # A rewritten `when` starts with ===, either directly or as the
+        # condition of an :if joining several alternatives.
+        condition = test
+        if condition.type == :if
+          test_match = switch_test_continued.match(condition)
+        elsif condition.type == :send && condition.children[1] == :===
+          test_match = switch_test.match(condition)
+        end
         return false unless test_match
         @switch_test, @switch_variable, @switch_first_test, additional_rules = *test_match
 

@@ -55,35 +55,34 @@ module Opal
       def js_truthy_optimize(sexp)
         case sexp.type
         when :send
-          receiver, mid, *args = *sexp
-          receiver_handler_class = receiver && compiler.handlers[receiver.type]
+          children = sexp.children
+          receiver, mid, argument = children
 
           # Only operator calls on the truthy_optimize? node classes should be optimized.
           # Monkey patch method calls might return 'self'/aka a bridged instance and need
           # the nil check - see discussion at https://github.com/opal/opal/pull/1097
-          allow_optimization_on_type = Compiler::COMPARE.include?(mid.to_s) &&
-                                       receiver_handler_class &&
-                                       receiver_handler_class.truthy_optimize?
+          allow_optimization_on_type = receiver && Compiler::COMPARE.include?(mid.to_s) &&
+                                       compiler.handlers[receiver.type]&.truthy_optimize?
 
           if allow_optimization_on_type ||
              mid == :block_given?
             expr(sexp)
-          elsif args.count == 1
+          elsif children.length == 3
             case mid
             when :==
               helper :eqeq
               compiler.record_method_call mid
-              [fragment('$eqeq('), expr(receiver), fragment(', '), expr(args.first), fragment(')')]
+              [fragment('$eqeq('), expr(receiver), fragment(', '), expr(argument), fragment(')')]
             when :===
               helper :eqeqeq
               compiler.record_method_call mid
-              [fragment('$eqeqeq('), expr(receiver), fragment(', '), expr(args.first), fragment(')')]
+              [fragment('$eqeqeq('), expr(receiver), fragment(', '), expr(argument), fragment(')')]
             when :!=
               helper :neqeq
               compiler.record_method_call mid
-              [fragment('$neqeq('), expr(receiver), fragment(', '), expr(args.first), fragment(')')]
+              [fragment('$neqeq('), expr(receiver), fragment(', '), expr(argument), fragment(')')]
             end
-          elsif args.count == 0
+          elsif children.length == 2
             case mid
             when :!
               helper :not
@@ -96,8 +95,8 @@ module Opal
             js_truthy_optimize(sexp.children.first)
           end
         when :if
-          _test, true_body, false_body = *sexp
-          if true_body == s(:true)
+          _test, true_body, false_body = sexp.children
+          if true_body&.type == :true
             # Ensure we recurse the js_truthy call on the `false_body` of the if `expr`.
             # This transforms an expression like:
             #
@@ -108,7 +107,7 @@ module Opal
             # $truthy(a) || $truthy(b)
             sexp.meta[:do_js_truthy_on_false_body] = true
             expr(sexp)
-          elsif false_body == s(:false)
+          elsif false_body&.type == :false
             sexp.meta[:do_js_truthy_on_true_body] = true
             expr(sexp)
           end

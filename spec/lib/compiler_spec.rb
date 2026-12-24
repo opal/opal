@@ -432,6 +432,21 @@ RSpec.describe Opal::Compiler do
   end
 
   describe 'truthy check' do
+    it 'checks both operands of short-circuited boolean tests' do
+      expect_compiled('f if (a ? true : b) && (c ? d : false)').to include(
+        '$truthy(self.$a()) || ($truthy(self.$b()))',
+        '$truthy(self.$c()) && ($truthy(self.$d()))'
+      )
+    end
+
+    it 'recognizes single and multiple literal alternatives but keeps dynamic case tests' do
+      expect_compiled('case x; when 1, 2; f; when 3; g; end').to include(
+        'switch (self.$x().valueOf())', 'case 1:', 'case 2:', 'case 3:'
+      )
+      expect_compiled('case x; when 1; f; end').to include('switch (self.$x().valueOf())')
+      expect_compiled('case x; when value; f; end').to include('$eqeqeq(self.$value(),')
+    end
+
     context 'no parentheses' do
       context 'with operators' do
         it 'excludes nil check for primitives' do
