@@ -55,6 +55,57 @@ module Opal
         ::Opal::AST::Node.new(type, children, location: DUMMY_LOCATION)
       end
 
+      # For built-in passes, visit only the marked children of common
+      # containers. Keep the original array until a child actually changes.
+      # Extensions and foreign nodes still use parser's own handlers.
+      def process_marked_children(node)
+        children = node.children
+        changed = nil
+        children.each_index do |index|
+          child = children[index]
+          next unless child.is_a?(AST::Node) && (child.rewrite_mask & @rewrite_mask) != 0
+
+          replacement = process(child)
+          next if replacement.equal?(child)
+
+          changed ||= children.dup
+          changed[index] = replacement
+        end
+        # As in #process, even a skipped child clears the current location.
+        self.current_node = nil
+        changed ? node.updated(nil, changed) : node
+      end
+      private :process_marked_children
+
+      def process_regular_node(node)
+        return super unless @rewrite_mask && node.is_a?(AST::Node) && node.rewrite_mask != -1
+
+        process_marked_children(node)
+      end
+
+      def on_def(node)
+        return super unless @rewrite_mask && node.is_a?(AST::Node) && node.rewrite_mask != -1
+
+        process_marked_children(node)
+      end
+
+      def on_defs(node)
+        return super unless @rewrite_mask && node.is_a?(AST::Node) && node.rewrite_mask != -1
+
+        process_marked_children(node)
+      end
+
+      def on_send(node)
+        # DotJsSyntax also calls super with a rewritten property access.
+        return super unless @rewrite_mask && node.is_a?(AST::Node) && node.rewrite_mask != -1 && node.type == :send
+
+        process_marked_children(node)
+      end
+
+      alias on_begin      process_regular_node
+      alias on_if         process_regular_node
+      alias on_class      process_regular_node
+      alias on_module     process_regular_node
       alias on_iter       process_regular_node
       alias on_zsuper     process_regular_node
       alias on_jscall     on_send

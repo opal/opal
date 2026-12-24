@@ -16,6 +16,27 @@ RSpec.describe Opal::Rewriters::Base do
   let(:node) { ast_of('INJECTED') } # s(:const, nil, :INJECTED)
   let(:rewriter) { described_class.new }
 
+  it 'visits only marked children while rewriting nested calls' do
+    tree = parse_without_rewriting('def f; outer(keep(a), inner(a && b)); end')
+    untouched = tree.children.first.children.last.children[2]
+    pass = Opal::Rewriters::ReturnableLogic.new
+    pass.rewrite_mask = pass.class.rewrite_mask
+    allow(pass).to receive(:process).and_call_original
+    call = pass.process(tree).children.first.children.last
+    expect(pass).not_to have_received(:process).with(untouched)
+    expect(call.children[2]).to equal(untouched)
+    expect(call.children[3].children.last.type).to eq(:if)
+  end
+
+  it 'still visits both the receiver and arguments for extension passes' do
+    pass = Class.new(described_class) do
+      def on_int(node)
+        node.updated(nil, [node.children.first + 1])
+      end
+    end.new
+    expect(pass.process(parse_without_rewriting('1.foo(2)'))).to eq(parse_without_rewriting('2.foo(3)'))
+  end
+
   it 'records original arguments on nested methods without rebuilding them' do
     tree = parse_without_rewriting('def f(a); def self.g(b = 1); b; end; end')
     outer = tree.children.first
